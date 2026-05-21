@@ -1,0 +1,110 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Video {
+  id              String   @id @default(uuid())
+  name            String
+  description     String?   // descrizione dettagliata (scena, personaggi, inquadrature, stile, narrativa)
+  spokenCopy      String?   // trascrizione audio pulita
+  hook            String?   // frase di apertura (3-5 sec)
+  body            String?   // corpo del messaggio
+  cta             String?   // call-to-action finale
+  fingerprint     String   @unique
+  duration        Int
+  storageUrl      String
+  usp             USP?     @relation(fields: [uspId], references: [id])
+  uspId           String?
+  seasonality     String[]
+  status          String   @default("analyzing") // analyzing | pending_review | completed | analysis_failed
+  analysisData    Json?
+  actors          VideoActor[]
+  clients         VideoClient[]
+  kpis            KPI[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Actor {
+  id                  String   @id @default(uuid())
+  name                String
+  gender              String?
+  faceEmbedding       Float[]  // embedding 128-dim del volto (face-api)
+  region              String?
+  photoUrl            String?
+  videos              VideoActor[]
+  kpis                KPI[]
+  createdAt           DateTime @default(now())
+}
+
+model VideoActor {
+  video           Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  videoId         String
+  actor           Actor    @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  actorId         String
+  confidence      Float?
+  @@id([videoId, actorId])
+}
+
+model USP {
+  id              String   @id @default(uuid())
+  label           String   @unique
+  description     String
+  videos          Video[]
+  kpis            KPI[]
+  createdAt       DateTime @default(now())
+}
+
+model Client {
+  id              String   @id @default(uuid())
+  name            String
+  metaAdAccountId String   @unique
+  geoZone         GeoZone  @relation(fields: [geoZoneId], references: [id])
+  geoZoneId       String
+  videos          VideoClient[]
+  kpis            KPI[]
+  createdAt       DateTime @default(now())
+}
+
+model GeoZone {
+  id              String   @id @default(uuid())
+  label           String   @unique
+  latitude        Float
+  longitude       Float
+  radiusKm        Float
+  clients         Client[]
+}
+
+model VideoClient {
+  video           Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  videoId         String
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId        String
+  @@id([videoId, clientId])
+}
+
+model KPI {
+  id              String   @id @default(uuid())
+  video           Video?   @relation(fields: [videoId], references: [id])
+  videoId         String?
+  client          Client?  @relation(fields: [clientId], references: [id])
+  clientId        String?
+  actor           Actor?   @relation(fields: [actorId], references: [id])
+  actorId         String?
+  usp             USP?     @relation(fields: [uspId], references: [id])
+  uspId           String?
+  impressions     Int      @default(0)
+  clicks          Int      @default(0)
+  ctr             Float    @default(0)
+  spend           Float    @default(0)
+  dateRange       String?
+  createdAt       DateTime @default(now())
+}

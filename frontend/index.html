@@ -1,0 +1,2856 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EdilFlow Creative</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.55);
+            z-index: 40;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-overlay.active { display: flex; }
+
+        #upload-modal-box {
+            transition: max-width 0.2s ease;
+        }
+
+        .modal-box {
+            background: #fff;
+            border-radius: 10px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+            max-height: 92vh;
+            overflow-y: auto;
+        }
+        .page { display: none; }
+        .page.active { display: block; }
+        .screen { display: none; }
+        .screen.active { display: block; }
+        .progress-bar-upload { transition: width 0.4s ease; }
+        .progress-bar-fake { animation: progressFake 3s ease-in-out infinite; }
+        @keyframes progressFake {
+            0%   { width: 15%; }
+            50%  { width: 75%; }
+            100% { width: 15%; }
+        }
+        .nav-link {
+            padding: 8px 16px; border-radius: 6px; font-size: 14px;
+            font-weight: 500; color: #6b7280; cursor: pointer; transition: all 0.15s;
+        }
+        .nav-link:hover { background: #f3f4f6; color: #111827; }
+        .nav-link.active { background: #eff6ff; color: #1d4ed8; }
+        .error-banner {
+            display: none; background: #fef2f2; border: 1px solid #fecaca;
+            color: #991b1b; padding: 10px 14px; border-radius: 8px;
+            font-size: 13px; margin-top: 12px;
+        }
+        .error-banner.visible { display: block; }
+        .actor-photo-thumb {
+            width: 64px; height: 64px; border-radius: 8px;
+            object-fit: cover; flex-shrink: 0;
+        }
+        .actor-photo-placeholder {
+            width: 64px; height: 64px; border-radius: 8px;
+            background: #e5e7eb; display: flex; align-items: center;
+            justify-content: center; font-size: 24px; color: #9ca3af; flex-shrink: 0;
+        }
+        .video-card-thumb {
+            height: 160px; position: relative; overflow: hidden;
+            background: #111827; cursor: pointer;
+        }
+        .video-card-thumb video {
+            width: 100%; height: 100%; object-fit: cover; display: block;
+        }
+        .video-card-thumb:hover .play-overlay { opacity: 1; }
+        .play-overlay {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.35);
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; transition: opacity 0.2s; pointer-events: none;
+        }
+        .thumb-placeholder {
+            position: absolute; inset: 0; display: flex;
+            align-items: center; justify-content: center;
+        }
+
+        /* ---- Upload widget floating ---- */
+        .upload-widget {
+            position: fixed; left: 16px; bottom: 16px;
+            width: 360px; max-width: calc(100vw - 32px);
+            background: #fff; border: 1px solid #e5e7eb;
+            border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,0.18);
+            z-index: 50; display: none; flex-direction: column;
+            overflow: hidden;
+        }
+        .upload-widget.active { display: flex; }
+        .upload-widget-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 10px 14px; border-bottom: 1px solid #e5e7eb;
+            background: #f9fafb;
+        }
+        .upload-widget-body {
+            max-height: 360px; overflow-y: auto;
+        }
+        .upload-widget.collapsed .upload-widget-body { display: none; }
+        .upload-row {
+            display: flex; align-items: center; gap: 10px;
+            padding: 10px 14px; border-bottom: 1px solid #f3f4f6;
+        }
+        .upload-row:last-child { border-bottom: none; }
+        .progress-determinate {
+            height: 3px; background: #e5e7eb; border-radius: 2px;
+            overflow: hidden; margin-top: 4px;
+        }
+        .progress-determinate-fill {
+            height: 100%; border-radius: 2px;
+            transition: width 0.5s ease-out;
+        }
+
+        /* ---- Pallino rosso allert nav ---- */
+        .nav-dot {
+            display: inline-block; width: 8px; height: 8px;
+            background: #ef4444; border-radius: 50%;
+            margin-left: 6px; vertical-align: middle;
+            box-shadow: 0 0 0 2px rgba(239,68,68,0.2);
+        }
+        .nav-dot.hidden { display: none; }
+
+        /* ---- Card libreria status ---- */
+        .status-badge {
+            position: absolute; top: 8px; left: 8px;
+            padding: 3px 8px; border-radius: 4px;
+            font-size: 10px; font-weight: 600;
+            text-transform: uppercase; letter-spacing: 0.5px;
+            z-index: 2;
+        }
+        .status-badge.pending  { background: #fef3c7; color: #92400e; }
+        .status-badge.analyzing{ background: #dbeafe; color: #1e40af; }
+
+        /* ---- Actor card in review modal ---- */
+        .actor-review-card {
+            display: flex; align-items: center; gap: 12px;
+            padding: 10px; border: 1px solid #e5e7eb; border-radius: 8px;
+            background: #fff;
+        }
+        .actor-review-photo {
+            width: 56px; height: 56px; border-radius: 8px;
+            object-fit: cover; background: #e5e7eb; flex-shrink: 0;
+        }
+        .actor-photo-placeholder-lg {
+            width: 56px; height: 56px; border-radius: 8px;
+            background: #e5e7eb; display: flex; align-items: center;
+            justify-content: center; font-size: 22px; color: #9ca3af; flex-shrink: 0;
+        }
+
+        @keyframes pulse-blue {
+            0%,100% { opacity: 1; }
+            50%     { opacity: 0.5; }
+        }
+        .pulse { animation: pulse-blue 1.4s ease-in-out infinite; }
+
+        /* ---- View toggle (lista/schede) ---- */
+        .view-toggle {
+            display: inline-flex; background: #f3f4f6; border-radius: 6px; padding: 2px;
+        }
+        .view-toggle button {
+            padding: 5px 10px; font-size: 12px; color: #6b7280;
+            border-radius: 4px; transition: all 0.15s;
+            display: flex; align-items: center; gap: 4px;
+        }
+        .view-toggle button:hover { color: #111827; }
+        .view-toggle button.active { background: #fff; color: #111827; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+        .view-toggle svg { width: 14px; height: 14px; }
+
+        /* ---- Photo expand overlay ---- */
+        .photo-expand-overlay {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.85); z-index: 100;
+            align-items: center; justify-content: center;
+            cursor: zoom-out;
+        }
+        .photo-expand-overlay.active { display: flex; }
+        .photo-expand-overlay img {
+            max-width: 90vw; max-height: 90vh;
+            border-radius: 8px;
+        }
+
+        /* ---- Foto attori cliccabili ---- */
+        .actor-review-photo, .actor-photo-thumb { cursor: zoom-in; transition: transform 0.15s; }
+        .actor-review-photo:hover, .actor-photo-thumb:hover { transform: scale(1.05); }
+
+        /* ---- Lista compatta libreria ---- */
+        .video-list-row {
+            display: flex; gap: 16px; padding: 12px 16px;
+            background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
+            margin-bottom: 8px; cursor: pointer; transition: all 0.15s;
+        }
+        .video-list-row:hover { box-shadow: 0 2px 6px rgba(0,0,0,0.08); border-color: #d1d5db; }
+        .video-list-thumb {
+            width: 80px; height: 50px; background: #111827;
+            border-radius: 4px; flex-shrink: 0; overflow: hidden; position: relative;
+        }
+        .video-list-thumb video { width: 100%; height: 100%; object-fit: cover; }
+
+        /* ---- Schede attori ---- */
+        .actor-card {
+            background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
+            padding: 16px; display: flex; flex-direction: column; align-items: center;
+            text-align: center; transition: all 0.15s;
+        }
+        .actor-card:hover { box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+        .actor-card-photo {
+            width: 96px; height: 96px; border-radius: 50%;
+            object-fit: cover; background: #e5e7eb; cursor: zoom-in;
+        }
+        .actor-card-placeholder {
+            width: 96px; height: 96px; border-radius: 50%;
+            background: #e5e7eb; display: flex; align-items: center;
+            justify-content: center; font-size: 36px; color: #9ca3af;
+        }
+
+        /* ---- Lista USP ---- */
+        .usp-list-row {
+            background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
+            padding: 14px 18px; display: flex; align-items: center;
+            justify-content: space-between; gap: 16px;
+        }
+
+        /* ---- Pagina dettaglio video: stile "articolo" ---- */
+        .content-label {
+            font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
+            color: #9ca3af; font-weight: 600; margin-bottom: 6px;
+        }
+        .content-input {
+            width: 100%; background: transparent;
+            border: 1px solid transparent; border-radius: 8px;
+            padding: 6px 10px; font-size: 15px; line-height: 1.6;
+            color: #111827; transition: background 0.15s, border-color 0.15s;
+            font-family: inherit;
+        }
+        .content-input:hover { background: #f9fafb; border-color: #e5e7eb; }
+        .content-input:focus {
+            background: #fff; border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59,130,246,0.12); outline: none;
+        }
+        .content-input.title-input {
+            font-size: 26px; font-weight: 700; line-height: 1.2; padding: 8px 10px;
+        }
+        .content-input.hook-input, .content-input.cta-input {
+            font-size: 17px; font-weight: 500;
+        }
+        textarea.content-input { resize: none; overflow: hidden; min-height: 40px; }
+        .content-input-readonly-style {
+            background: transparent; border: 1px solid transparent;
+        }
+        .content-section { padding: 14px 0; border-bottom: 1px solid #f3f4f6; }
+        .content-section:last-child { border-bottom: none; }
+    </style>
+</head>
+<body class="bg-gray-50">
+
+<!-- HEADER -->
+<header class="bg-white border-b border-gray-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+        <h1 class="text-xl font-bold text-gray-900">EdilFlow Creative</h1>
+        <nav class="flex items-center gap-1">
+            <div class="nav-link active" id="nav-libreria" onclick="showPage('page-libreria')">Libreria<span id="nav-libreria-dot" class="nav-dot hidden"></span></div>
+            <div class="nav-link"        id="nav-attori"   onclick="showPage('page-attori')">Attori</div>
+            <div class="nav-link"        id="nav-usp"      onclick="showPage('page-usp')">USP</div>
+        </nav>
+    </div>
+</header>
+
+
+<!-- ============================================================ -->
+<!-- PAGE: LIBRERIA VIDEO (default)                               -->
+<!-- ============================================================ -->
+<div id="page-libreria" class="page active">
+    <main class="max-w-6xl mx-auto px-6 py-10">
+        <div class="flex items-center justify-between mb-8">
+            <h2 class="text-xl font-semibold text-gray-900">Libreria video</h2>
+            <div class="flex items-center gap-3">
+                <div class="view-toggle" id="view-toggle-libreria">
+                    <button data-mode="grid" onclick="setViewMode('libreria','grid')" title="Schede">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                    </button>
+                    <button data-mode="list" onclick="setViewMode('libreria','list')" title="Elenco">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    </button>
+                </div>
+                <button onclick="document.getElementById('file-input').click()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">
+                    + Carica video
+                </button>
+            </div>
+        </div>
+        <div id="libreria-filters" class="flex flex-wrap items-center gap-3 mb-6" style="display:none;">
+            <span class="text-xs font-medium text-gray-500 uppercase">Filtri:</span>
+            <select id="filter-usp" onchange="onFilterChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">Tutte le USP</option>
+            </select>
+            <select id="filter-actor" onchange="onFilterChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">Tutti gli attori</option>
+            </select>
+            <button onclick="resetFilters()" id="filter-reset-btn" class="text-xs text-blue-600 hover:underline" style="display:none;">Azzera filtri</button>
+        </div>
+        <div id="libreria-container">
+            <p class="text-gray-400 text-sm text-center py-12">Caricamento...</p>
+        </div>
+        <p id="libreria-count" class="text-sm text-gray-400 mt-8 text-center"></p>
+    </main>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- PAGE: GESTIONE ATTORI                                        -->
+<!-- ============================================================ -->
+<div id="page-attori" class="page">
+    <main class="max-w-6xl mx-auto px-6 py-10">
+        <div class="flex items-center justify-between mb-8">
+            <h2 class="text-xl font-semibold text-gray-900">Attori</h2>
+            <div class="flex items-center gap-3">
+                <div class="view-toggle" id="view-toggle-attori">
+                    <button data-mode="grid" onclick="setViewMode('attori','grid')" title="Schede">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                    </button>
+                    <button data-mode="list" onclick="setViewMode('attori','list')" title="Elenco">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    </button>
+                </div>
+                <button onclick="openModal('modal-nuovo-attore-overlay')" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">
+                    + Nuovo attore
+                </button>
+            </div>
+        </div>
+        <div id="attori-filters" class="flex flex-wrap items-center gap-3 mb-6" style="display:none;">
+            <span class="text-xs font-medium text-gray-500 uppercase">Filtri:</span>
+            <select id="filter-attori-gender" onchange="onAttoriFilterChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">Tutti i sessi</option>
+                <option value="M">M</option>
+                <option value="F">F</option>
+            </select>
+            <select id="filter-attori-region" onchange="onAttoriFilterChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="">Tutte le pronunce</option>
+                <option value="Nord">Nord</option>
+                <option value="Centro">Centro</option>
+                <option value="Sud">Sud</option>
+            </select>
+            <button onclick="resetAttoriFilters()" id="filter-attori-reset-btn" class="text-xs text-blue-600 hover:underline" style="display:none;">Azzera filtri</button>
+        </div>
+        <div id="attori-container">
+            <p class="text-gray-400 text-sm text-center py-12">Caricamento...</p>
+        </div>
+        <p id="attori-count" class="text-sm text-gray-400 mt-6 text-center"></p>
+    </main>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- PAGE: GESTIONE USP                                           -->
+<!-- ============================================================ -->
+<div id="page-usp" class="page">
+    <main class="max-w-6xl mx-auto px-6 py-10">
+        <div class="flex items-center justify-between mb-8">
+            <div>
+                <h2 class="text-xl font-semibold text-gray-900">USP – Unique Selling Proposition</h2>
+            </div>
+            <div class="flex items-center gap-3">
+                <div class="view-toggle" id="view-toggle-usp">
+                    <button data-mode="grid" onclick="setViewMode('usp','grid')" title="Schede">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                    </button>
+                    <button data-mode="list" onclick="setViewMode('usp','list')" title="Elenco">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    </button>
+                </div>
+                <button onclick="openModal('modal-nuova-usp-overlay')" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">
+                    + Nuova USP
+                </button>
+            </div>
+        </div>
+        <div id="usp-container">
+            <p class="text-gray-400 text-sm text-center py-12">Caricamento...</p>
+        </div>
+        <p id="usp-count" class="text-sm text-gray-400 mt-6 text-center"></p>
+    </main>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- INPUT FILE NASCOSTO (per "Carica video" button)             -->
+<!-- ============================================================ -->
+<input type="file" id="file-input" class="hidden" accept="video/mp4" multiple onchange="handleFilesSelected(this)">
+
+
+<!-- ============================================================ -->
+<!-- WIDGET FLOATING: lista upload + pending                      -->
+<!-- ============================================================ -->
+<div id="upload-widget" class="upload-widget">
+    <div class="upload-widget-header">
+        <div class="flex items-center gap-2">
+            <h3 class="font-semibold text-sm text-gray-900">Caricamenti</h3>
+            <span id="widget-count-badge" class="px-2 py-0.5 bg-blue-100 text-blue-700 text-xs font-medium rounded-full" style="display:none;">0</span>
+        </div>
+        <div class="flex items-center gap-1">
+            <button id="widget-minimize-btn" onclick="toggleUploadWidget()" class="text-gray-400 hover:text-gray-700 px-2" title="Riduci/espandi">−</button>
+            <button onclick="closeUploadWidget()" class="text-gray-400 hover:text-gray-700 px-2" title="Chiudi">×</button>
+        </div>
+    </div>
+    <div id="upload-widget-body" class="upload-widget-body">
+        <div id="upload-widget-list"></div>
+        <div id="upload-widget-empty" class="text-center py-6 text-xs text-gray-400">Nessun caricamento attivo.</div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Revisione video (attori + metadati)                   -->
+<!-- ============================================================ -->
+<div id="modal-review-overlay" class="modal-overlay" onclick="if(event.target===this) closeReviewModal()">
+    <div class="modal-box w-full max-w-2xl mx-4" style="max-height:92vh; display:flex; flex-direction:column;">
+        <!-- Header -->
+        <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between flex-shrink-0">
+            <div>
+                <h2 class="text-base font-semibold text-gray-900">Rivedi video</h2>
+                <p class="text-xs text-gray-500 mt-0.5" id="review-modal-subtitle">Verifica metadati e attori prima di salvare.</p>
+            </div>
+            <button onclick="closeReviewModal()" class="text-gray-400 hover:text-gray-700 text-2xl font-light leading-none">×</button>
+        </div>
+
+        <!-- Body scrollabile -->
+        <div class="overflow-y-auto flex-1">
+            <!-- Video player -->
+            <div class="bg-black">
+                <video id="review-video-player" controls class="w-full" style="max-height:280px; display:block;"></video>
+            </div>
+
+            <div class="p-5 space-y-5">
+                <!-- 1. TITOLO -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Titolo</label>
+                    <input type="text" id="review-title" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Titolo del video">
+                </div>
+
+                <!-- 2. USP -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">USP</label>
+                    <div class="flex gap-2">
+                        <select id="review-usp" class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">Caricamento...</option>
+                        </select>
+                        <button onclick="openInlineUspForm()" class="px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-medium hover:bg-blue-100" title="Nuova USP">+</button>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-1" id="review-usp-confidence"></p>
+                    <p class="text-xs text-gray-500 mt-1 italic" id="review-usp-reason"></p>
+
+                    <!-- Inline USP form -->
+                    <div id="inline-usp-form" style="display:none;" class="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg space-y-2">
+                        <input type="text" id="inline-usp-label" placeholder="Label (es: Risparmio energetico)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <textarea id="inline-usp-desc" placeholder="Descrizione (quando usare questa USP)..." rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></textarea>
+                        <div id="error-inline-usp" class="error-banner"></div>
+                        <div class="flex gap-2 justify-end">
+                            <button onclick="closeInlineUspForm()" class="px-3 py-1.5 text-gray-600 text-sm">Annulla</button>
+                            <button onclick="saveInlineUsp()" id="btn-save-inline-usp" class="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700">Salva USP</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. STAGIONALITÀ -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Stagionalità</label>
+                    <div class="flex flex-wrap gap-3">
+                        <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="season-winter" class="rounded"> ❄️ Inverno</label>
+                        <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="season-spring" class="rounded"> 🌸 Primavera</label>
+                        <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="season-summer" class="rounded"> ☀️ Estate</label>
+                        <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="season-fall"   class="rounded"> 🍂 Autunno</label>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-2 italic" id="review-seasonality-reason"></p>
+                </div>
+
+                <!-- 3. ATTORI -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="block text-sm font-medium text-gray-700">Attori riconosciuti</label>
+                    </div>
+                    <div id="review-actors-cards" class="space-y-3"></div>
+                    <button onclick="addManualReviewActor()" class="w-full mt-3 px-4 py-2 border border-dashed border-gray-300 text-gray-600 rounded-lg hover:bg-gray-50 text-sm">
+                        + Aggiungi attore manualmente
+                    </button>
+                </div>
+
+                <hr class="border-gray-200">
+
+                <!-- 4. DESCRIZIONE -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Descrizione dettagliata <span class="text-xs text-gray-400 font-normal">(scena, attori, inquadrature, stile, narrativa)</span></label>
+                    <textarea id="review-description" rows="6" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                </div>
+
+                <!-- 5. HOOK -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">🎯 Hook <span class="text-xs text-gray-400 font-normal">(frase di apertura)</span></label>
+                    <input type="text" id="review-hook" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                </div>
+
+                <!-- 6. BODY -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">💬 Body <span class="text-xs text-gray-400 font-normal">(corpo del messaggio)</span></label>
+                    <textarea id="review-body" rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></textarea>
+                </div>
+
+                <!-- 7. CTA -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">📢 CTA <span class="text-xs text-gray-400 font-normal">(call to action)</span></label>
+                    <input type="text" id="review-cta" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                </div>
+
+                <!-- 8. COPY PARLATO -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">🎙️ Copy parlato <span class="text-xs text-gray-400 font-normal">(trascrizione audio, pulita)</span></label>
+                    <textarea id="review-spoken-copy" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></textarea>
+                </div>
+
+                <div id="error-review" class="error-banner"></div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="px-5 py-4 border-t border-gray-200 flex items-center justify-between flex-shrink-0">
+            <button onclick="deleteReviewVideo()" class="px-4 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 text-sm font-medium transition">
+                🗑 Scarta video
+            </button>
+            <div class="flex gap-3">
+                <button onclick="closeReviewModal()" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+                <button onclick="saveReview()" id="btn-save-review" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium">Conferma e salva</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Aggiungi nuovo attore (dalla review)                  -->
+<!-- ============================================================ -->
+<div id="modal-new-actor-review-overlay" class="modal-overlay" onclick="if(event.target===this) closeNewActorReviewModal()" style="z-index:60;">
+    <div class="modal-box w-full max-w-md mx-4">
+        <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+            <h2 class="text-base font-semibold text-gray-900">Aggiungi nuovo attore</h2>
+            <button onclick="closeNewActorReviewModal()" class="text-gray-400 hover:text-gray-700 text-2xl font-light leading-none">×</button>
+        </div>
+        <div class="p-5 space-y-3">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Foto</label>
+                <div class="flex items-center gap-3">
+                    <img id="new-review-actor-photo-preview" class="w-16 h-16 rounded-lg object-cover bg-gray-200" src="" alt="" style="cursor:zoom-in;" onclick="if(this.src) openPhotoExpand(this.src)">
+                    <label class="cursor-pointer px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50">
+                        Cambia foto
+                        <input type="file" id="new-review-actor-photo-file" accept="image/*" class="hidden" onchange="onNewActorReviewPhotoChange()">
+                    </label>
+                    <span class="text-xs text-gray-400" id="new-review-actor-photo-source">Frame video</span>
+                </div>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Nome *</label>
+                <input type="text" id="new-review-actor-name" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Sesso</label>
+                    <select id="new-review-actor-gender" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <option value="">Non spec.</option>
+                        <option value="M">M</option>
+                        <option value="F">F</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Pronuncia</label>
+                    <select id="new-review-actor-region" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <option value="">Non spec.</option>
+                        <option value="Nord">Nord</option>
+                        <option value="Centro">Centro</option>
+                        <option value="Sud">Sud</option>
+                    </select>
+                </div>
+            </div>
+            <div id="error-new-review-actor" class="error-banner"></div>
+        </div>
+        <div class="px-5 py-4 border-t border-gray-200 flex gap-3 justify-end">
+            <button onclick="closeNewActorReviewModal()" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+            <button onclick="saveNewReviewActor()" id="btn-save-new-review-actor" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">Salva attore</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Match attore (selezione dal DB)                       -->
+<!-- ============================================================ -->
+<div id="modal-actor-match-overlay" class="modal-overlay" onclick="if(event.target===this) closeActorMatchModal()" style="z-index:60;">
+    <div class="modal-box w-full max-w-md mx-4">
+        <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+            <h2 class="text-base font-semibold text-gray-900">Abbina attore</h2>
+            <button onclick="closeActorMatchModal()" class="text-gray-400 hover:text-gray-700 text-2xl font-light leading-none">×</button>
+        </div>
+        <div class="p-5 space-y-3">
+            <input type="text" id="actor-match-search" placeholder="Cerca per nome..." oninput="renderActorMatchOptions()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+            <div id="actor-match-list" class="space-y-2 max-h-64 overflow-y-auto"></div>
+            <div class="pt-2 border-t border-gray-200">
+                <button id="actor-match-new-btn" onclick="convertToNewActor()" class="w-full px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm">
+                    + Crea nuovo attore con questi dati
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Duplicato                                             -->
+<!-- ============================================================ -->
+<div id="modal-duplicate-overlay" class="modal-overlay">
+    <div class="modal-box w-full max-w-lg mx-4">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Video duplicato rilevato</h2>
+            <p class="text-sm text-gray-600 mt-1">Un file identico esiste già nel database.</p>
+        </div>
+        <div class="p-6">
+            <p class="text-sm text-gray-700">Esistente: <strong id="dup-existing-name">-</strong></p>
+            <p class="text-xs text-gray-400 mt-1">ID: <span id="dup-existing-id">-</span></p>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 flex justify-end">
+            <button onclick="closeModal('modal-duplicate-overlay'); resetUploadFlow()" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Chiudi</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Nuovo attore                                          -->
+<!-- ============================================================ -->
+<div id="modal-nuovo-attore-overlay" class="modal-overlay">
+    <div class="modal-box w-full max-w-md mx-4">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Nuovo attore</h2>
+        </div>
+        <div class="p-6 space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Foto <span class="text-gray-400 font-normal">(per riconoscimento facciale)</span></label>
+                <div class="flex items-center gap-3">
+                    <div id="new-actor-photo-preview" class="actor-photo-placeholder">📷</div>
+                    <label class="cursor-pointer px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50">
+                        Scegli foto
+                        <input type="file" id="new-actor-photo-input" accept="image/*" class="hidden" onchange="previewPhoto('new-actor-photo-input','new-actor-photo-preview','new-actor-photo-name')">
+                    </label>
+                    <span class="text-xs text-gray-400" id="new-actor-photo-name">Nessun file</span>
+                </div>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Nome *</label>
+                <input type="text" id="new-actor-name" placeholder="Es: Mario Bianchi" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Sesso</label>
+                    <select id="new-actor-gender" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <option value="">Non spec.</option>
+                        <option value="M">M</option>
+                        <option value="F">F</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Pronuncia</label>
+                    <select id="new-actor-region" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="">Non spec.</option>
+                        <option value="Nord">Nord</option>
+                        <option value="Centro">Centro</option>
+                        <option value="Sud">Sud</option>
+                    </select>
+                </div>
+            </div>
+            <div id="error-nuovo-attore" class="error-banner"></div>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 flex gap-3 justify-end">
+            <button onclick="closeModal('modal-nuovo-attore-overlay'); clearActorForm('new')" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+            <button onclick="createAttore()" id="btn-salva-attore" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">Salva attore</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Modifica attore                                       -->
+<!-- ============================================================ -->
+<div id="modal-modifica-attore-overlay" class="modal-overlay">
+    <div class="modal-box w-full max-w-md mx-4">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Modifica attore</h2>
+        </div>
+        <div class="p-6 space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Foto</label>
+                <div class="flex items-center gap-3">
+                    <img id="edit-actor-photo-preview" class="actor-photo-thumb" src="" alt="" style="display:none;" onclick="if(this.src) openPhotoExpand(this.src)">
+                    <div id="edit-actor-photo-placeholder" class="actor-photo-placeholder">📷</div>
+                    <label class="cursor-pointer px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50">
+                        Cambia foto
+                        <input type="file" id="edit-actor-photo-input" accept="image/*" class="hidden" onchange="previewPhoto('edit-actor-photo-input','edit-actor-photo-preview','edit-actor-photo-name')">
+                    </label>
+                    <span class="text-xs text-gray-400" id="edit-actor-photo-name"></span>
+                </div>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Nome *</label>
+                <input type="text" id="edit-actor-name" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Sesso</label>
+                    <select id="edit-actor-gender" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                        <option value="">Non spec.</option>
+                        <option value="M">M</option>
+                        <option value="F">F</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Pronuncia</label>
+                    <select id="edit-actor-region" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="">Non spec.</option>
+                        <option value="Nord">Nord</option>
+                        <option value="Centro">Centro</option>
+                        <option value="Sud">Sud</option>
+                    </select>
+                </div>
+            </div>
+            <div id="error-modifica-attore" class="error-banner"></div>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 flex gap-3 justify-end">
+            <button onclick="closeModal('modal-modifica-attore-overlay')" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+            <button onclick="updateAttore()" id="btn-update-attore" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">Salva modifiche</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Nuova USP                                             -->
+<!-- ============================================================ -->
+<div id="modal-nuova-usp-overlay" class="modal-overlay">
+    <div class="modal-box w-full max-w-md mx-4">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Nuova USP</h2>
+        </div>
+        <div class="p-6 space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Label *</label>
+                <input type="text" id="new-usp-label" placeholder="Es: Risparmio economico" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Descrizione *</label>
+                <textarea id="new-usp-desc" placeholder="Descrivi quando l'analisi deve scegliere questa USP..." class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" rows="3"></textarea>
+                <p class="text-xs text-gray-400 mt-1">L'analisi usa questa descrizione per scegliere la USP giusta.</p>
+            </div>
+            <div id="error-nuova-usp" class="error-banner"></div>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 flex gap-3 justify-end">
+            <button onclick="closeModal('modal-nuova-usp-overlay'); clearUspForm('new')" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+            <button onclick="createUsp()" id="btn-salva-usp" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">Salva USP</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Modifica USP                                          -->
+<!-- ============================================================ -->
+<div id="modal-modifica-usp-overlay" class="modal-overlay">
+    <div class="modal-box w-full max-w-md mx-4">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Modifica USP</h2>
+        </div>
+        <div class="p-6 space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Label *</label>
+                <input type="text" id="edit-usp-label" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Descrizione *</label>
+                <textarea id="edit-usp-desc" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" rows="3"></textarea>
+            </div>
+            <div id="error-modifica-usp" class="error-banner"></div>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 flex gap-3 justify-end">
+            <button onclick="closeModal('modal-modifica-usp-overlay')" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+            <button onclick="updateUsp()" id="btn-update-usp" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">Salva modifiche</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- PAGE: VIDEO DETAIL (pagina dedicata per video completato)   -->
+<!-- ============================================================ -->
+<div id="page-video-detail" class="page">
+    <main class="max-w-6xl mx-auto px-6 py-6">
+        <!-- Top bar: solo torna indietro -->
+        <div class="flex items-center mb-6">
+            <button onclick="backToLibreria()" class="text-sm text-blue-600 hover:underline flex items-center gap-1">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                Torna alla libreria
+            </button>
+        </div>
+
+        <!-- Video player -->
+        <div class="bg-black rounded-lg overflow-hidden mb-6">
+            <video id="modal-video-player" controls class="w-full" style="max-height:60vh; display:block; margin: 0 auto;"></video>
+        </div>
+
+        <!-- Form in stile "articolo": niente bordi, contenuto leggibile -->
+        <div class="bg-white rounded-lg border border-gray-200 px-8 py-6">
+
+            <!-- TITOLO (grande, come heading) -->
+            <div class="content-section">
+                <div class="content-label">Titolo</div>
+                <input type="text" id="edit-video-title" class="content-input title-input" placeholder="Titolo del video">
+            </div>
+
+            <!-- USP -->
+            <div class="content-section">
+                <div class="content-label">USP</div>
+                <div class="flex gap-2 items-center">
+                    <select id="edit-video-usp" class="content-input" style="font-size:15px; flex:1;">
+                        <option value="">Caricamento...</option>
+                    </select>
+                    <button onclick="openEditUspInlineForm()" class="px-3 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-medium hover:bg-blue-100" title="Nuova USP">+</button>
+                </div>
+                <!-- Inline form per creare USP al volo -->
+                <div id="edit-usp-inline-form" style="display:none;" class="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg space-y-2">
+                    <input type="text" id="edit-usp-inline-label" placeholder="Label (es: Risparmio energetico)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    <textarea id="edit-usp-inline-desc" placeholder="Descrizione (quando usare questa USP)..." rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></textarea>
+                    <div id="error-edit-usp-inline" class="error-banner"></div>
+                    <div class="flex gap-2 justify-end">
+                        <button onclick="closeEditUspInlineForm()" class="px-3 py-1.5 text-gray-600 text-sm">Annulla</button>
+                        <button onclick="saveEditUspInline()" id="btn-save-edit-usp-inline" class="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700">Salva USP</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STAGIONALITÀ -->
+            <div class="content-section">
+                <div class="content-label">Stagionalità</div>
+                <div class="flex flex-wrap gap-4 pt-1">
+                    <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="ev-winter" class="rounded"> ❄️ Inverno</label>
+                    <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="ev-spring" class="rounded"> 🌸 Primavera</label>
+                    <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="ev-summer" class="rounded"> ☀️ Estate</label>
+                    <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="ev-fall"   class="rounded"> 🍂 Autunno</label>
+                </div>
+            </div>
+
+            <!-- ATTORI -->
+            <div class="content-section">
+                <div class="content-label">Attori</div>
+                <div id="edit-video-actors-chips" class="flex flex-wrap gap-2 mb-3 mt-2"></div>
+                <select id="edit-video-add-actor" onchange="addVideoActor()" class="content-input" style="font-size:14px;">
+                    <option value="">— Aggiungi attore esistente —</option>
+                </select>
+            </div>
+
+            <!-- DESCRIZIONE -->
+            <div class="content-section">
+                <div class="content-label">Descrizione dettagliata</div>
+                <textarea id="edit-video-description" class="content-input" oninput="autoResize(this)"></textarea>
+            </div>
+
+            <!-- HOOK -->
+            <div class="content-section">
+                <div class="content-label">🎯 Hook</div>
+                <textarea id="edit-video-hook" rows="1" class="content-input hook-input" oninput="autoResize(this)"></textarea>
+            </div>
+
+            <!-- BODY -->
+            <div class="content-section">
+                <div class="content-label">💬 Body</div>
+                <textarea id="edit-video-body" class="content-input" oninput="autoResize(this)"></textarea>
+            </div>
+
+            <!-- CTA -->
+            <div class="content-section">
+                <div class="content-label">📢 CTA</div>
+                <textarea id="edit-video-cta" rows="1" class="content-input cta-input" oninput="autoResize(this)"></textarea>
+            </div>
+
+            <!-- COPY PARLATO -->
+            <div class="content-section">
+                <div class="content-label">🎙️ Copy parlato</div>
+                <textarea id="edit-video-spoken-copy" class="content-input" oninput="autoResize(this)"></textarea>
+            </div>
+
+            <div id="error-edit-video" class="error-banner"></div>
+
+            <!-- Action buttons in fondo -->
+            <div class="flex items-center justify-between pt-6 mt-2 border-t border-gray-200">
+                <button onclick="deleteVideo()" class="px-4 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 text-sm font-medium">🗑 Elimina video</button>
+                <div class="flex gap-3">
+                    <button onclick="backToLibreria()" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+                    <button onclick="saveVideoEdit()" id="btn-save-video-edit" class="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">Salva modifiche</button>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- OVERLAY: Foto ingrandita                                     -->
+<!-- ============================================================ -->
+<div id="photo-expand-overlay" class="photo-expand-overlay" onclick="closePhotoExpand()">
+    <img id="photo-expand-img" src="" alt="">
+</div>
+
+
+<!-- ============================================================ -->
+<!-- SCRIPT                                                       -->
+<!-- ============================================================ -->
+<script>
+const API_BASE = 'http://localhost:3001/api';
+const seasonLabels = { winter: 'Inverno', spring: 'Primavera', summer: 'Estate', fall: 'Autunno' };
+
+// -------- Dati caricati (riferiti per indice per evitare problemi con apostrofi) --------
+let loadedActors = [];
+let loadedUsps   = [];
+let loadedVideos = [];
+let videoUrlCache = {}; // videoId → presigned URL
+
+// -------- Upload queue (widget floating) --------
+// {id, name, file?, status, progress, videoId?, error?, analysisData?}
+// status: 'uploading' | 'analyzing' | 'ready' | 'error' | 'done'
+let uploads = [];
+let uploadIdCounter = 0;
+const pollTimers = {}; // videoId → setInterval handle
+
+// -------- Editing state --------
+let editingActorId   = null;
+let editingUspId     = null;
+let reviewState = {
+    videoId: null,
+    file: null,
+    videoUrl: null,
+    actors: [],
+    analysis: null,
+};
+let matchTargetActorIdx = null;
+let newActorTargetIdx = null; // indice attore nella review che si sta convertendo in nuovo attore
+let pickerMode = 'match'; // 'match' = abbina riga esistente | 'add' = aggiungi nuova riga
+
+// -------- View modes (persistiti in localStorage) --------
+const viewModes = {
+    libreria: localStorage.getItem('vm-libreria') || 'grid',
+    attori:   localStorage.getItem('vm-attori')   || 'list',
+    usp:      localStorage.getItem('vm-usp')      || 'grid',
+};
+
+function setViewMode(page, mode) {
+    viewModes[page] = mode;
+    localStorage.setItem('vm-'+page, mode);
+    applyViewToggleUI(page);
+    if (page === 'libreria') renderLibreria();
+    if (page === 'attori')   renderAttori();
+    if (page === 'usp')      renderUsp();
+}
+
+function applyViewToggleUI(page) {
+    const toggle = document.getElementById('view-toggle-'+page);
+    if (!toggle) return;
+    toggle.querySelectorAll('button').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === viewModes[page]);
+    });
+}
+
+// -------- Foto ingrandita --------
+function openPhotoExpand(url) {
+    if (!url) return;
+    document.getElementById('photo-expand-img').src = url;
+    document.getElementById('photo-expand-overlay').classList.add('active');
+}
+function closePhotoExpand() {
+    document.getElementById('photo-expand-overlay').classList.remove('active');
+}
+
+// ============================================================
+// HELPERS
+// ============================================================
+function openModal(id)  { document.getElementById(id)?.classList.add('active'); }
+function closeModal(id) { document.getElementById(id)?.classList.remove('active'); }
+function showError(id, msg) {
+    const el = document.getElementById(id);
+    if (!el) return; el.textContent = msg; el.classList.add('visible');
+}
+function clearError(id) {
+    const el = document.getElementById(id);
+    if (!el) return; el.textContent = ''; el.classList.remove('visible');
+}
+function escHtml(str) {
+    if (str == null) return '';
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Auto-resize delle textarea in stile "articolo": l'altezza si adatta al contenuto
+function autoResize(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = (el.scrollHeight + 2) + 'px';
+}
+function autoResizeAll(selector) {
+    document.querySelectorAll(selector).forEach(autoResize);
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function showPage(pageId) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(pageId).classList.add('active');
+    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+    const navMap = { 'page-libreria': 'nav-libreria', 'page-attori': 'nav-attori', 'page-usp': 'nav-usp' };
+    if (navMap[pageId]) document.getElementById(navMap[pageId]).classList.add('active');
+    if (pageId === 'page-libreria') loadLibreria();
+    if (pageId === 'page-attori')   loadAttori();
+    if (pageId === 'page-usp')      loadUsp();
+}
+
+// ============================================================
+// UPLOAD WIDGET (floating bottom-left)
+// ============================================================
+function openUploadWidget()  { document.getElementById('upload-widget').classList.add('active'); }
+function closeUploadWidget() {
+    // Solo se non ci sono upload attivi
+    const active = uploads.filter(u => u.status==='uploading' || u.status==='analyzing');
+    if (active.length > 0) {
+        if (!confirm('Ci sono caricamenti attivi. Chiudere comunque?')) return;
+    }
+    document.getElementById('upload-widget').classList.remove('active');
+    // Pulisci gli upload completati
+    uploads = uploads.filter(u => u.status==='uploading' || u.status==='analyzing' || u.status==='ready');
+    renderUploadWidget();
+}
+function toggleUploadWidget() {
+    const w = document.getElementById('upload-widget');
+    w.classList.toggle('collapsed');
+    document.getElementById('widget-minimize-btn').textContent = w.classList.contains('collapsed') ? '+' : '−';
+}
+
+function handleFilesSelected(input) {
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+
+    // Avviso dimensioni: 100 MB = warning, 200 MB = pericolo
+    const LARGE_THRESHOLD = 100 * 1024 * 1024;
+    const HUGE_THRESHOLD  = 200 * 1024 * 1024;
+    const oversized = files.filter(f => f.size > LARGE_THRESHOLD);
+    if (oversized.length > 0) {
+        const list = oversized
+            .map(f => `• ${f.name}  —  ${(f.size / 1024 / 1024).toFixed(1)} MB`)
+            .join('\n');
+        const isHuge = oversized.some(f => f.size > HUGE_THRESHOLD);
+        const header = isHuge
+            ? '⚠️  VIDEO MOLTO GRANDI (>200 MB)\n\nL\'upload a Gemini fallisce quasi sempre per file di questa dimensione su connessione domestica.'
+            : '⚠️  VIDEO GRANDI (>100 MB)\n\nL\'upload a Gemini può fallire o richiedere molto tempo.';
+        const tip = '\n\nConsigliato COMPRIMERE prima con HandBrake o ffmpeg:\n  ffmpeg -i input.mp4 -vf "scale=-2:720" -r 30 -c:v libx264 -crf 23 -c:a aac -b:a 96k output.mp4\n\nUn video tipico passa da ~200 MB a ~30 MB senza perdita visibile per l\'analisi.';
+        const msg = `${header}\n\n${list}${tip}\n\nVuoi caricare comunque?`;
+        if (!confirm(msg)) {
+            input.value = '';
+            return;
+        }
+    }
+
+    files.forEach(f => enqueueUpload(f));
+    input.value = '';
+    openUploadWidget();
+}
+
+function enqueueUpload(file) {
+    const name = file.name.replace(/\.[^/.]+$/,''); // default = nome file senza estensione
+    const item = {
+        id: 'u'+(++uploadIdCounter),
+        name, file,
+        status: 'uploading', progress: 0,
+        videoId: null, error: null, analysisData: null,
+    };
+    uploads.push(item);
+    renderUploadWidget();
+    startUpload(item);
+}
+
+function startUpload(item) {
+    const xhr = new XMLHttpRequest();
+    const fd = new FormData();
+    fd.append('name', item.name);
+    fd.append('video', item.file);
+
+    xhr.upload.addEventListener('progress', e => {
+        if (e.lengthComputable) {
+            item.progress = Math.round(e.loaded/e.total*100);
+            renderUploadWidget();
+        }
+    });
+    xhr.addEventListener('load', () => {
+        if (xhr.status === 409) {
+            let d={}; try{d=JSON.parse(xhr.responseText);}catch(e){}
+            item.status = 'error';
+            item.error = 'Duplicato: "' + (d.video?.name||'video esistente') + '"';
+            renderUploadWidget();
+        } else if (xhr.status >= 200 && xhr.status < 300) {
+            let d={}; try{d=JSON.parse(xhr.responseText);}catch(e){}
+            item.videoId = d.id;
+            item.progress = 100;
+            item.status = 'analyzing';
+            item.fakeProgress = 5;
+            renderUploadWidget();
+            pollItemAnalysis(item);
+        } else {
+            let msg='Errore server';
+            try{const d=JSON.parse(xhr.responseText); msg=d.error||d.message||msg;}catch(e){}
+            item.status = 'error'; item.error = msg;
+            renderUploadWidget();
+        }
+    });
+    xhr.addEventListener('error', () => {
+        item.status='error'; item.error='Errore di rete';
+        renderUploadWidget();
+    });
+    xhr.open('POST', API_BASE+'/videos/upload');
+    xhr.send(fd);
+}
+
+// Fake progress per fase di analisi: curva asintotica al 95% in ~40s
+function startFakeAnalysisProgress(item) {
+    if (item.fakeTimer) return;
+    item.fakeProgress = item.fakeProgress || 5;
+    item.fakeTimer = setInterval(() => {
+        if (item.status !== 'analyzing') {
+            clearInterval(item.fakeTimer);
+            item.fakeTimer = null;
+            return;
+        }
+        // Avanzamento quasi lineare, leggera frenata sul finale (95% in ~120s)
+        const remaining = 95 - item.fakeProgress;
+        item.fakeProgress += Math.max(0.375, remaining * 0.0065);
+        if (item.fakeProgress > 95) item.fakeProgress = 95;
+        renderUploadWidget();
+    }, 500);
+}
+
+function stopFakeAnalysisProgress(item) {
+    if (item.fakeTimer) { clearInterval(item.fakeTimer); item.fakeTimer = null; }
+}
+
+function pollItemAnalysis(item) {
+    startFakeAnalysisProgress(item);
+    if (pollTimers[item.videoId]) clearInterval(pollTimers[item.videoId]);
+    pollTimers[item.videoId] = setInterval(async () => {
+        try {
+            const resp = await fetch(API_BASE+'/videos/analysis-status/'+item.videoId);
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (data.status === 'pending_review') {
+                clearInterval(pollTimers[item.videoId]); delete pollTimers[item.videoId];
+                stopFakeAnalysisProgress(item);
+                item.fakeProgress = 100;
+                item.status = 'ready';
+                item.analysisData = data.analysis;
+                renderUploadWidget();
+                loadLibreria();
+            } else if (data.status === 'completed') {
+                clearInterval(pollTimers[item.videoId]); delete pollTimers[item.videoId];
+                stopFakeAnalysisProgress(item);
+                item.fakeProgress = 100;
+                item.status = 'done';
+                renderUploadWidget();
+                loadLibreria();
+            } else if (data.status === 'analysis_failed') {
+                clearInterval(pollTimers[item.videoId]); delete pollTimers[item.videoId];
+                stopFakeAnalysisProgress(item);
+                item.status = 'error';
+                item.error = data.error || 'Analisi fallita';
+                renderUploadWidget();
+                loadLibreria();
+            }
+        } catch(e) {}
+    }, 2500);
+}
+
+async function openManualReview(videoId) {
+    // Se il video è in analisi, chiedi conferma di interruzione
+    const v = loadedVideos.find(x => x.id === videoId);
+    if (v && v.status === 'analyzing') {
+        const ok = confirm(
+            'L\'analisi automatica è ancora in corso.\n\n' +
+            'Vuoi interromperla e completare il video manualmente?\n\n' +
+            '(L\'analisi può proseguire in background ma il risultato verrà scartato.)'
+        );
+        if (!ok) return;
+
+        // Interrompi polling e rimuovi dal widget upload
+        if (pollTimers[videoId]) {
+            clearInterval(pollTimers[videoId]);
+            delete pollTimers[videoId];
+        }
+        const uIdx = uploads.findIndex(u => u.videoId === videoId);
+        if (uIdx >= 0) {
+            stopFakeAnalysisProgress(uploads[uIdx]);
+            uploads.splice(uIdx, 1);
+            renderUploadWidget();
+        }
+
+        // Notifica il backend di marcare lo status come "in compilazione manuale"
+        // così quando l'analisi finisce, updateMany WHERE status='analyzing' non matcha
+        // e il risultato dell'analisi viene scartato.
+        try {
+            await fetch(API_BASE+'/videos/'+videoId+'/cancel-analysis', { method: 'POST' });
+        } catch(e) { /* best-effort */ }
+    }
+
+    // Apre il review modal con dati vuoti — l'utente compila tutto manualmente
+    reviewState = { videoId, file: null, videoUrl: null, actors: [], analysis: null };
+
+    const localUpload = uploads.find(u => u.videoId === videoId);
+    if (localUpload?.file) reviewState.file = localUpload.file;
+
+    clearError('error-review');
+    openModal('modal-review-overlay');
+
+    // Titolo: nome attuale del video
+    const inList = loadedVideos.find(v => v.id === videoId);
+    document.getElementById('review-title').value = inList?.name || localUpload?.name || '';
+
+    // Tutto vuoto
+    document.getElementById('review-description').value = '';
+    document.getElementById('review-hook').value = '';
+    document.getElementById('review-body').value = '';
+    document.getElementById('review-cta').value = '';
+    document.getElementById('review-spoken-copy').value = '';
+    ['winter','spring','summer','fall'].forEach(s => {
+        const cb = document.getElementById('season-'+s);
+        if (cb) cb.checked = false;
+    });
+
+    await loadReviewUsp('');
+    document.getElementById('review-usp-confidence').textContent = 'Inserimento manuale';
+    document.getElementById('review-usp-reason').textContent = '';
+    document.getElementById('review-seasonality-reason').textContent = '';
+
+    // Carica DB actors per la possibilità di abbinare
+    try {
+        const r = await fetch(API_BASE+'/actors');
+        loadedActors = await r.json();
+    } catch(e) { loadedActors = []; }
+
+    // Nessun attore — l'utente li aggiunge a mano
+    reviewState.actors = [];
+    renderReviewActorCards();
+
+    // Carica URL video
+    const player = document.getElementById('review-video-player');
+    player.src = '';
+    let videoSrc;
+    if (reviewState.file) {
+        videoSrc = URL.createObjectURL(reviewState.file);
+    } else {
+        try {
+            const r = await fetch(API_BASE+'/videos/'+videoId+'/url');
+            const d = await r.json();
+            videoSrc = d.videoUrl;
+            reviewState.videoUrl = videoSrc;
+        } catch(e) {}
+    }
+    if (videoSrc) player.src = videoSrc;
+}
+
+async function retryAnalysis(videoId) {
+    try {
+        const resp = await fetch(API_BASE+'/videos/'+videoId+'/retry-analysis', { method:'POST' });
+        if (!resp.ok) throw new Error('Errore retry');
+
+        // Trova l'upload nel widget, se c'è
+        let item = uploads.find(u => u.videoId === videoId);
+        if (!item) {
+            // Ricreo dalla libreria
+            const v = loadedVideos.find(x => x.id === videoId);
+            if (v) {
+                item = {
+                    id: 'retry-'+videoId, name: v.name, file: null,
+                    status: 'analyzing', progress: 100,
+                    videoId, error: null, analysisData: null,
+                };
+                uploads.push(item);
+                openUploadWidget();
+            }
+        } else {
+            item.status = 'analyzing';
+            item.error = null;
+        }
+        renderUploadWidget();
+        if (item) pollItemAnalysis(item);
+        loadLibreria();
+    } catch(e) {
+        alert('Errore retry: '+e.message);
+    }
+}
+
+function renderUploadWidget() {
+    const list = document.getElementById('upload-widget-list');
+    const empty = document.getElementById('upload-widget-empty');
+    const badge = document.getElementById('widget-count-badge');
+
+    const visibleUploads = uploads.filter(u => u.status !== 'done');
+    if (visibleUploads.length === 0) {
+        list.innerHTML = '';
+        empty.style.display = 'block';
+        badge.style.display = 'none';
+        return;
+    }
+    empty.style.display = 'none';
+    const activeCount = visibleUploads.filter(u => u.status==='uploading' || u.status==='analyzing').length;
+    if (activeCount > 0) { badge.textContent = activeCount; badge.style.display = 'inline-block'; }
+    else { badge.style.display = 'none'; }
+
+    list.innerHTML = visibleUploads.map((u) => {
+        let progressHtml = '';
+        if (u.status === 'uploading') {
+            progressHtml = `<div class="progress-determinate"><div class="progress-determinate-fill" style="width:${u.progress}%;background:#3b82f6;"></div></div>`;
+        } else if (u.status === 'analyzing') {
+            const pct = u.fakeProgress || 5;
+            progressHtml = `<div class="progress-determinate"><div class="progress-determinate-fill" style="width:${pct}%;background:#f59e0b;"></div></div>`;
+        } else if (u.status === 'ready') {
+            progressHtml = `<div class="text-xs text-green-600 font-medium">✓ Pronto — vai in libreria per rivedere</div>`;
+        } else if (u.status === 'error') {
+            progressHtml = `<div class="text-xs text-red-600">✕ Analisi fallita — gestisci dalla libreria</div>`;
+        }
+        return `
+            <div class="upload-row">
+                <div class="flex-1 min-w-0">
+                    <p class="text-sm font-medium text-gray-900 truncate" title="${escHtml(u.name)}">${escHtml(u.name)}</p>
+                    ${progressHtml}
+                </div>
+            </div>`;
+    }).join('');
+
+    maybeAutoCloseWidget();
+}
+
+let autoCloseTimer = null;
+function maybeAutoCloseWidget() {
+    if (autoCloseTimer) { clearTimeout(autoCloseTimer); autoCloseTimer = null; }
+    const widget = document.getElementById('upload-widget');
+    if (!widget.classList.contains('active')) return;
+    const active = uploads.filter(u => u.status === 'uploading' || u.status === 'analyzing').length;
+    if (active === 0 && uploads.length > 0) {
+        autoCloseTimer = setTimeout(() => {
+            const stillActive = uploads.filter(u => u.status === 'uploading' || u.status === 'analyzing').length;
+            if (stillActive === 0) {
+                widget.classList.remove('active');
+                uploads = uploads.filter(u => false); // reset
+            }
+        }, 2500);
+    }
+}
+
+function removeUpload(idx) {
+    uploads.splice(idx,1);
+    renderUploadWidget();
+}
+
+// ============================================================
+// LIBRERIA
+// ============================================================
+async function loadLibreria() {
+    try {
+        const resp = await fetch(API_BASE + '/videos');
+        loadedVideos = await resp.json();
+        const pendingCount = loadedVideos.filter(v => v.status === 'pending_review' || v.status === 'analyzing' || v.status === 'analysis_failed').length;
+        const dot = document.getElementById('nav-libreria-dot');
+        if (pendingCount > 0) dot.classList.remove('hidden'); else dot.classList.add('hidden');
+        renderLibreria();
+    } catch (e) {
+        document.getElementById('libreria-container').innerHTML = '<p class="text-red-400 text-sm text-center py-12">Errore caricamento libreria.</p>';
+    }
+}
+
+// -------- Filtri libreria --------
+let filterUspValue = '';
+let filterActorValue = '';
+
+function onFilterChange() {
+    filterUspValue   = document.getElementById('filter-usp').value;
+    filterActorValue = document.getElementById('filter-actor').value;
+    renderLibreria();
+}
+function resetFilters() {
+    filterUspValue = ''; filterActorValue = '';
+    document.getElementById('filter-usp').value = '';
+    document.getElementById('filter-actor').value = '';
+    renderLibreria();
+}
+
+function populateFilters() {
+    const filtersBar = document.getElementById('libreria-filters');
+    if (!loadedVideos.length) { filtersBar.style.display = 'none'; return; }
+
+    // USPs unici dai video completati (escludiamo pending/failed senza USP)
+    const uniqueUsps = [...new Set(loadedVideos.map(v => v.usp).filter(Boolean))].sort();
+
+    // Attori unici (id + nome)
+    const actorMap = new Map();
+    loadedVideos.forEach(v => (v.actors||[]).forEach(a => {
+        if (a.id && !actorMap.has(a.id)) actorMap.set(a.id, a);
+    }));
+    const uniqueActors = [...actorMap.values()].sort((a,b) => a.name.localeCompare(b.name));
+
+    if (uniqueUsps.length === 0 && uniqueActors.length === 0) {
+        filtersBar.style.display = 'none'; return;
+    }
+    filtersBar.style.display = 'flex';
+
+    const uspSel = document.getElementById('filter-usp');
+    uspSel.innerHTML = '<option value="">Tutte le USP</option>' +
+        uniqueUsps.map(u => `<option value="${escHtml(u)}" ${u===filterUspValue?'selected':''}>${escHtml(u)}</option>`).join('');
+
+    const actorSel = document.getElementById('filter-actor');
+    actorSel.innerHTML = '<option value="">Tutti gli attori</option>' +
+        uniqueActors.map(a => `<option value="${escHtml(a.id)}" ${a.id===filterActorValue?'selected':''}>${escHtml(a.name)}</option>`).join('');
+
+    document.getElementById('filter-reset-btn').style.display = (filterUspValue || filterActorValue) ? 'inline' : 'none';
+}
+
+function renderLibreria() {
+    applyViewToggleUI('libreria');
+    populateFilters();
+
+    const cont = document.getElementById('libreria-container');
+    const countEl = document.getElementById('libreria-count');
+
+    if (!loadedVideos.length) {
+        cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessun video in libreria. Carica il primo!</p>';
+        countEl.textContent = '';
+        return;
+    }
+
+    // Applica filtri
+    let videos = loadedVideos;
+    if (filterUspValue)   videos = videos.filter(v => v.usp === filterUspValue);
+    if (filterActorValue) videos = videos.filter(v => (v.actors||[]).some(a => a.id === filterActorValue));
+
+    if (!videos.length) {
+        cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessun video corrisponde ai filtri.</p>';
+        countEl.textContent = `0 di ${loadedVideos.length} video`;
+        return;
+    }
+
+    // Mappa: trova l'indice originale per il click
+    const origIdx = (v) => loadedVideos.findIndex(x => x.id === v.id);
+    const mode = viewModes.libreria;
+
+    if (mode === 'grid') {
+        cont.innerHTML = '<div class="grid grid-cols-3 gap-6">' + videos.map(v => renderVideoCard(v, origIdx(v))).join('') + '</div>';
+    } else {
+        cont.innerHTML = videos.map(v => renderVideoRow(v, origIdx(v))).join('');
+    }
+
+    const pendingCount   = loadedVideos.filter(v => v.status === 'pending_review' || v.status === 'analyzing').length;
+    const failedCount    = loadedVideos.filter(v => v.status === 'analysis_failed').length;
+    const completedCount = loadedVideos.filter(v => v.status === 'completed').length;
+    const filtered = (filterUspValue || filterActorValue);
+    countEl.textContent = filtered
+        ? `${videos.length} di ${loadedVideos.length} video (filtrati)`
+        : `${completedCount} video completati${pendingCount>0?` · ${pendingCount} in attesa`:''}${failedCount>0?` · ${failedCount} con errore`:''}`;
+
+    // Lazy-load thumbnails (solo per video non analyzing)
+    videos.filter(v=>v.status!=='analyzing').forEach(v => loadVideoThumbnail(v.id));
+}
+
+function videoClickAttr(v, idx) {
+    if (v.status === 'analyzing') return '';
+    if (v.status === 'analysis_failed') return ''; // gestione via bottone
+    if (v.status === 'pending_review') return `onclick="openReviewModal('${v.id}')"`;
+    return `onclick="openVideoPlayer(${idx})"`;
+}
+
+function renderVideoCard(v, idx) {
+    const stagioni = (v.seasonality||[]).map(s => seasonLabels[s]||s).join(', ') || '—';
+    const attori   = (v.actors||[]).map(a=>a.name).join(', ') || '—';
+    const isPending   = v.status === 'pending_review';
+    const isAnalyzing = v.status === 'analyzing';
+    const isFailed    = v.status === 'analysis_failed';
+    const statusBadge = isPending
+        ? `<div class="status-badge pending">🟡 Da rivedere</div>`
+        : isAnalyzing
+        ? `<div class="status-badge analyzing pulse">⏳ In analisi</div>`
+        : isFailed
+        ? `<div class="status-badge" style="background:#fee2e2;color:#991b1b;">⚠️ Analisi fallita</div>` : '';
+    const opacity = isAnalyzing ? 'opacity-70 cursor-wait' : (isFailed ? '' : 'cursor-pointer');
+
+    const bodyContent = isAnalyzing
+        ? `<p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(v.name)}</p>
+           <p class="text-xs text-gray-400 mb-2">Analisi in corso...</p>
+           <button onclick="event.stopPropagation(); openManualReview('${v.id}')" class="px-2 py-1 bg-blue-600 text-white text-xs rounded font-medium hover:bg-blue-700">Completa manualmente</button>`
+        : isPending
+        ? `<p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(v.name)}</p>
+           <p class="text-xs text-amber-700 font-medium">Clicca per rivedere e approvare</p>`
+        : isFailed
+        ? `<p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(v.name)}</p>
+           <p class="text-xs text-red-600 mb-2 truncate" title="${escHtml(v.analysisError||'')}">${escHtml((v.analysisError||'Analisi fallita').slice(0,60))}</p>
+           <div class="flex flex-wrap gap-2">
+             <button onclick="event.stopPropagation(); retryAnalysis('${v.id}')" class="px-2 py-1 bg-amber-500 text-white text-xs rounded font-medium hover:bg-amber-600">Riprova</button>
+             <button onclick="event.stopPropagation(); openManualReview('${v.id}')" class="px-2 py-1 bg-blue-600 text-white text-xs rounded font-medium hover:bg-blue-700">Completa manualmente</button>
+             <button onclick="event.stopPropagation(); deleteFailedVideo('${v.id}')" class="px-2 py-1 border border-gray-300 text-gray-600 text-xs rounded hover:bg-gray-50">Elimina</button>
+           </div>`
+        : `<p class="font-semibold text-gray-900 text-sm truncate mb-2">${escHtml(v.name)}</p>
+           ${v.usp ? `<p class="text-xs text-gray-500"><span class="font-medium text-gray-600">USP:</span> ${escHtml(v.usp)}</p>` : ''}
+           <p class="text-xs text-gray-500 mt-1"><span class="font-medium text-gray-600">Stagione:</span> ${escHtml(stagioni)}</p>
+           <p class="text-xs text-gray-500 mt-1"><span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>`;
+
+    return `
+        <div class="bg-white rounded-lg border border-gray-200 overflow-hidden hover:shadow-md transition ${opacity} relative group" ${videoClickAttr(v, idx)}>
+            <button onclick="event.stopPropagation(); deleteVideoById('${v.id}')"
+                class="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 border border-gray-200 text-gray-500 hover:text-red-600 hover:border-red-200 opacity-0 group-hover:opacity-100 transition flex items-center justify-center shadow-sm"
+                title="Elimina video">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>
+            </button>
+            <div class="video-card-thumb relative" id="thumb-${escHtml(v.id)}">
+                ${statusBadge}
+                <div class="thumb-placeholder">
+                    <svg class="w-8 h-8 text-white opacity-20" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zm4.5-1a.5.5 0 00-.5.5v6a.5.5 0 00.768.43l4.5-3a.5.5 0 000-.86l-4.5-3A.5.5 0 006.5 5z"/></svg>
+                </div>
+                ${!isAnalyzing && !isFailed ? `<div class="play-overlay"><div class="w-12 h-12 rounded-full bg-white bg-opacity-90 flex items-center justify-center"><svg class="w-5 h-5 text-gray-800 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path d="M6.5 5.5v9l7-4.5-7-4.5z"/></svg></div></div>` : ''}
+            </div>
+            <div class="p-4">${bodyContent}</div>
+        </div>`;
+}
+
+function renderVideoRow(v, idx) {
+    const stagioni = (v.seasonality||[]).map(s => seasonLabels[s]||s).join(', ') || '—';
+    const attori   = (v.actors||[]).map(a=>a.name).join(', ') || '—';
+    const isPending   = v.status === 'pending_review';
+    const isAnalyzing = v.status === 'analyzing';
+    const isFailed    = v.status === 'analysis_failed';
+    const opacity = isAnalyzing ? 'opacity-70' : '';
+    const status = isPending
+        ? `<span class="text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">🟡 Da rivedere</span>`
+        : isAnalyzing
+        ? `<span class="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-medium pulse">⏳ In analisi</span>`
+        : isFailed
+        ? `<span class="text-xs px-2 py-0.5 rounded bg-red-100 text-red-800 font-medium">⚠️ Analisi fallita</span>`
+        : '';
+
+    const rightAction = isFailed
+        ? `<div class="flex gap-2 flex-shrink-0">
+             <button onclick="event.stopPropagation(); retryAnalysis('${v.id}')" class="px-3 py-1 bg-amber-500 text-white text-xs rounded font-medium hover:bg-amber-600">Riprova</button>
+             <button onclick="event.stopPropagation(); openManualReview('${v.id}')" class="px-3 py-1 bg-blue-600 text-white text-xs rounded font-medium hover:bg-blue-700">Completa manualmente</button>
+             <button onclick="event.stopPropagation(); deleteFailedVideo('${v.id}')" class="px-3 py-1 border border-gray-300 text-gray-600 text-xs rounded hover:bg-gray-50">Elimina</button>
+           </div>`
+        : isAnalyzing
+        ? `<button onclick="event.stopPropagation(); openManualReview('${v.id}')" class="px-3 py-1 bg-blue-600 text-white text-xs rounded font-medium hover:bg-blue-700 flex-shrink-0">Completa manualmente</button>`
+        : '';
+
+    return `
+        <div class="video-list-row ${opacity}" ${videoClickAttr(v, idx)}>
+            <div class="video-list-thumb" id="thumb-${escHtml(v.id)}">
+                <div class="thumb-placeholder"><svg class="w-5 h-5 text-white opacity-30" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/></svg></div>
+            </div>
+            <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2 mb-1">
+                    <p class="font-semibold text-gray-900 text-sm truncate">${escHtml(v.name)}</p>
+                    ${status}
+                </div>
+                ${isFailed
+                    ? `<p class="text-xs text-red-600 truncate" title="${escHtml(v.analysisError||'')}">${escHtml((v.analysisError||'Analisi fallita').slice(0,80))}</p>`
+                    : !isAnalyzing && !isPending
+                    ? `<p class="text-xs text-gray-500 truncate">${v.usp?`<span class="font-medium text-gray-600">USP:</span> ${escHtml(v.usp)} · `:''}<span class="font-medium text-gray-600">Stagione:</span> ${escHtml(stagioni)} · <span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>`
+                    : `<p class="text-xs text-gray-400">${isPending?'Clicca per rivedere':'Analisi in corso...'}</p>`}
+            </div>
+            ${rightAction}
+            <button onclick="event.stopPropagation(); deleteVideoById('${v.id}')"
+                class="ml-2 text-gray-400 hover:text-red-600 p-2 flex-shrink-0"
+                title="Elimina video">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>
+            </button>
+        </div>`;
+}
+
+async function deleteFailedVideo(id) {
+    if (!confirm('Eliminare definitivamente questo video?')) return;
+    try {
+        const resp = await fetch(API_BASE+'/videos/'+id, { method:'DELETE' });
+        if (!resp.ok) throw new Error('Errore eliminazione');
+        const uIdx = uploads.findIndex(u => u.videoId === id);
+        if (uIdx >= 0) uploads.splice(uIdx, 1);
+        renderUploadWidget();
+        loadLibreria();
+    } catch(e) { alert('Errore: '+e.message); }
+}
+
+async function loadVideoThumbnail(videoId) {
+    try {
+        let url = videoUrlCache[videoId];
+        if (!url) {
+            const resp = await fetch(API_BASE + '/videos/' + videoId + '/url');
+            const data = await resp.json();
+            url = data.videoUrl;
+            videoUrlCache[videoId] = url;
+        }
+        const container = document.getElementById('thumb-' + videoId);
+        if (!container || container.querySelector('video')) return;
+
+        const video = document.createElement('video');
+        video.muted = true; video.preload = 'metadata'; video.playsInline = true;
+        video.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+        video.addEventListener('loadedmetadata', () => { video.currentTime = 0.5; });
+        const placeholder = container.querySelector('.thumb-placeholder');
+        if (placeholder) placeholder.remove();
+        container.insertBefore(video, container.firstChild);
+        video.src = url;
+    } catch (e) {}
+}
+
+async function openVideoPlayer(idx) {
+    const listV = loadedVideos[idx];
+    if (!listV) return;
+
+    editingVideoId = listV.id;
+
+    // Mostra la pagina dedicata invece del modal
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-video-detail').classList.add('active');
+    // Tieni "Libreria" come voce attiva nel nav
+    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+    document.getElementById('nav-libreria').classList.add('active');
+
+    const player = document.getElementById('modal-video-player');
+    player.src = '';
+    clearError('error-edit-video');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    // Fetch full video record (contiene hook/body/cta/spokenCopy che la lista non ha)
+    let v = listV;
+    try {
+        const r = await fetch(API_BASE+'/videos/'+listV.id);
+        if (r.ok) v = await r.json();
+    } catch(e) {}
+
+    editingVideoActors = (v.actors||[]).map(a => ({ actorId: a.id, name: a.name, confidence: a.confidence ?? 0.9 }));
+
+    // Pre-fill campi
+    document.getElementById('edit-video-title').value = v.name || '';
+    document.getElementById('edit-video-description').value = v.description || '';
+    document.getElementById('edit-video-hook').value = v.hook || '';
+    document.getElementById('edit-video-body').value = v.body || '';
+    document.getElementById('edit-video-cta').value = v.cta || '';
+    document.getElementById('edit-video-spoken-copy').value = v.spokenCopy || '';
+
+    // Auto-resize delle textarea (altrimenti partono col min-height e tagliano il testo)
+    requestAnimationFrame(() => autoResizeAll('#page-video-detail textarea.content-input'));
+    ['winter','spring','summer','fall'].forEach(s => {
+        const cb = document.getElementById('ev-'+s);
+        if (cb) cb.checked = (v.seasonality||[]).includes(s);
+    });
+
+    // Carica USP options
+    try {
+        const resp = await fetch(API_BASE+'/usp');
+        const usps = await resp.json();
+        const uspSel = document.getElementById('edit-video-usp');
+        uspSel.innerHTML = '<option value="">— Nessuna —</option>' +
+            usps.map(u=>`<option value="${escHtml(u.label)}">${escHtml(u.label)}</option>`).join('');
+        if (v.usp) {
+            for (const opt of uspSel.options) { if (opt.value===v.usp){opt.selected=true;break;} }
+        }
+    } catch(e) {}
+
+    // Carica attori DB per il dropdown "aggiungi"
+    try {
+        const resp = await fetch(API_BASE+'/actors');
+        const actors = await resp.json();
+        const addSel = document.getElementById('edit-video-add-actor');
+        addSel.innerHTML = '<option value="">— Aggiungi attore esistente —</option>' +
+            actors.map(a=>`<option value="${escHtml(a.id)}" data-name="${escHtml(a.name)}">${escHtml(a.name)}${a.gender?' ('+escHtml(a.gender)+')':''}</option>`).join('');
+    } catch(e) {}
+
+    renderVideoActorChips();
+
+    // Carica URL video
+    try {
+        let url = videoUrlCache[v.id];
+        if (!url) {
+            const resp = await fetch(API_BASE+'/videos/'+v.id+'/url');
+            const data = await resp.json();
+            url = data.videoUrl;
+            videoUrlCache[v.id] = url;
+        }
+        player.src = url;
+    } catch(e) {}
+}
+
+function renderVideoActorChips() {
+    const el = document.getElementById('edit-video-actors-chips');
+    if (!el) return;
+    if (!editingVideoActors.length) {
+        el.innerHTML = '<p class="text-xs text-gray-400">Nessun attore.</p>';
+        return;
+    }
+    // Ordino per nome alfabetico ma mantengo i ref agli indici originali
+    const sorted = editingVideoActors
+        .map((a, i) => ({ a, i }))
+        .sort((x, y) => (x.a.name || '').localeCompare(y.a.name || ''));
+    el.innerHTML = sorted.map(({ a, i }) => `
+        <span class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 border border-blue-200 text-blue-800 rounded-full text-xs font-medium">
+            ${escHtml(a.name)}
+            <button onclick="removeVideoActor(${i})" class="text-blue-400 hover:text-blue-700 leading-none text-base">&times;</button>
+        </span>
+    `).join('');
+}
+
+function addVideoActor() {
+    const sel = document.getElementById('edit-video-add-actor');
+    const actorId = sel.value;
+    const actorName = sel.options[sel.selectedIndex]?.dataset?.name;
+    if (!actorId || !actorName) return;
+    if (editingVideoActors.find(a=>a.actorId===actorId)) { sel.value=''; return; }
+    editingVideoActors.push({ actorId, name: actorName, confidence: 0.9 });
+    sel.value = '';
+    renderVideoActorChips();
+}
+
+function removeVideoActor(idx) {
+    editingVideoActors.splice(idx,1);
+    renderVideoActorChips();
+}
+
+async function saveVideoEdit() {
+    clearError('error-edit-video');
+    const btn = document.getElementById('btn-save-video-edit');
+    btn.disabled=true; btn.textContent='Salvataggio...';
+
+    const name        = document.getElementById('edit-video-title').value.trim();
+    const description = document.getElementById('edit-video-description').value.trim();
+    const hook        = document.getElementById('edit-video-hook').value.trim();
+    const body        = document.getElementById('edit-video-body').value.trim();
+    const cta         = document.getElementById('edit-video-cta').value.trim();
+    const spokenCopy  = document.getElementById('edit-video-spoken-copy').value.trim();
+    const uspLabel    = document.getElementById('edit-video-usp').value;
+    const seasonality = ['winter','spring','summer','fall'].filter(s=>document.getElementById('ev-'+s)?.checked);
+    const actors      = editingVideoActors.map(a=>({ actorId:a.actorId, confidence:a.confidence }));
+
+    if (!name) { showError('error-edit-video','Inserisci un titolo.'); btn.disabled=false; btn.textContent='Salva modifiche'; return; }
+
+    try {
+        const resp = await fetch(API_BASE+'/videos/'+editingVideoId+'/confirm', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ name, description, hook, body, cta, spokenCopy, uspLabel, seasonality, actors })
+        });
+        if (!resp.ok) { const d=await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }
+
+        // Aggiorna localmente il video nell'array e ricarica la libreria
+        closeVideoModal();
+        loadLibreria();
+    } catch(e) {
+        showError('error-edit-video', e.message||'Errore nel salvataggio.');
+    } finally {
+        btn.disabled=false; btn.textContent='Salva modifiche';
+    }
+}
+
+async function deleteVideoById(videoId, opts = { confirm: true, closeAfter: false }) {
+    if (opts.confirm !== false) {
+        if (!confirm('Eliminare il video dalla libreria? L\'operazione non può essere annullata.')) return false;
+    }
+    try {
+        const resp = await fetch(API_BASE+'/videos/'+videoId, { method:'DELETE' });
+        if (!resp.ok) throw new Error('Errore eliminazione');
+        if (opts.closeAfter) closeVideoModal();
+        loadLibreria();
+        return true;
+    } catch(e) {
+        alert('Errore: ' + e.message);
+        return false;
+    }
+}
+
+// Usato dal pulsante "Elimina" dentro la pagina di dettaglio video
+async function deleteVideo() {
+    await deleteVideoById(editingVideoId, { closeAfter: true });
+}
+
+// ----- USP "+" inline nella pagina di dettaglio video -----
+function openEditUspInlineForm() {
+    document.getElementById('edit-usp-inline-form').style.display = 'block';
+    document.getElementById('edit-usp-inline-label').value = '';
+    document.getElementById('edit-usp-inline-desc').value  = '';
+    clearError('error-edit-usp-inline');
+    document.getElementById('edit-usp-inline-label').focus();
+}
+function closeEditUspInlineForm() {
+    document.getElementById('edit-usp-inline-form').style.display = 'none';
+}
+async function saveEditUspInline() {
+    clearError('error-edit-usp-inline');
+    const label = document.getElementById('edit-usp-inline-label').value.trim();
+    const desc  = document.getElementById('edit-usp-inline-desc').value.trim();
+    if (!label || !desc) { showError('error-edit-usp-inline','Label e descrizione obbligatorie.'); return; }
+    const btn = document.getElementById('btn-save-edit-usp-inline');
+    btn.disabled = true; btn.textContent = 'Salvataggio...';
+    try {
+        const resp = await fetch(API_BASE+'/usp', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({label, description: desc})
+        });
+        if (!resp.ok) { const d=await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }
+        // Ricarica il dropdown USP della pagina dettaglio e seleziona la nuova
+        const r = await fetch(API_BASE+'/usp');
+        const usps = await r.json();
+        const sel = document.getElementById('edit-video-usp');
+        sel.innerHTML = '<option value="">— Nessuna —</option>' +
+            usps.map(u => `<option value="${escHtml(u.label)}" ${u.label===label?'selected':''}>${escHtml(u.label)}</option>`).join('');
+        closeEditUspInlineForm();
+    } catch(e) {
+        showError('error-edit-usp-inline', e.message);
+    } finally {
+        btn.disabled = false; btn.textContent = 'Salva USP';
+    }
+}
+
+function closeVideoModal() {
+    const p = document.getElementById('modal-video-player');
+    if (p) { p.pause(); p.src = ''; }
+    showPage('page-libreria');
+}
+function backToLibreria() { closeVideoModal(); }
+
+// ============================================================
+// ATTORI
+// ============================================================
+async function loadAttori() {
+    try {
+        const resp = await fetch(API_BASE + '/actors');
+        loadedActors = await resp.json();
+        renderAttori();
+    } catch(e) {
+        document.getElementById('attori-tbody').innerHTML = '<tr><td colspan="6" class="px-6 py-8 text-center text-red-400">Errore caricamento.</td></tr>';
+    }
+}
+
+// -------- Filtri Attori --------
+let filterAttoriGender = '';
+let filterAttoriRegion = '';
+
+function onAttoriFilterChange() {
+    filterAttoriGender = document.getElementById('filter-attori-gender').value;
+    filterAttoriRegion = document.getElementById('filter-attori-region').value;
+    renderAttori();
+}
+function resetAttoriFilters() {
+    filterAttoriGender = ''; filterAttoriRegion = '';
+    document.getElementById('filter-attori-gender').value = '';
+    document.getElementById('filter-attori-region').value = '';
+    renderAttori();
+}
+
+function renderAttori() {
+    applyViewToggleUI('attori');
+    const cont = document.getElementById('attori-container');
+    const countEl = document.getElementById('attori-count');
+    const filtersBar = document.getElementById('attori-filters');
+
+    if (!loadedActors.length) {
+        cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessun attore nel database.</p>';
+        countEl.textContent = '';
+        filtersBar.style.display = 'none';
+        return;
+    }
+    filtersBar.style.display = 'flex';
+    document.getElementById('filter-attori-reset-btn').style.display =
+        (filterAttoriGender || filterAttoriRegion) ? 'inline' : 'none';
+
+    // Applica filtri
+    let filteredActors = loadedActors;
+    if (filterAttoriGender) filteredActors = filteredActors.filter(a => a.gender === filterAttoriGender);
+    if (filterAttoriRegion) filteredActors = filteredActors.filter(a => a.region === filterAttoriRegion);
+
+    if (!filteredActors.length) {
+        cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessun attore corrisponde ai filtri.</p>';
+        countEl.textContent = `0 di ${loadedActors.length} attori`;
+        return;
+    }
+
+    const mode = viewModes.attori;
+    const trashSvg = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>`;
+
+    if (mode === 'grid') {
+        cont.innerHTML = '<div class="grid grid-cols-3 gap-6">' + filteredActors.map((a) => {
+            const idx = loadedActors.indexOf(a);
+            const photoHtml = a.photoUrl
+                ? `<img src="${escHtml(a.photoUrl)}" class="absolute inset-0 w-full h-full object-cover" alt="${escHtml(a.name)}" onclick="event.stopPropagation(); openPhotoExpand('${escHtml(a.photoUrl)}')" style="cursor:zoom-in;">`
+                : `<div class="thumb-placeholder"><span style="font-size:64px; opacity:0.25;">👤</span></div>`;
+            const meta = [a.gender, a.region ? 'pronuncia '+a.region : null].filter(Boolean).join(' · ') || '—';
+            return `
+                <div class="bg-white rounded-lg border border-gray-200 overflow-hidden hover:shadow-md transition cursor-pointer relative group"
+                     onclick="openEditAttore(${idx})">
+                    <button onclick="event.stopPropagation(); deleteAttore(${idx})"
+                        class="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 border border-gray-200 text-gray-500 hover:text-red-600 hover:border-red-200 opacity-0 group-hover:opacity-100 transition flex items-center justify-center shadow-sm"
+                        title="Elimina attore">${trashSvg}</button>
+                    <div class="video-card-thumb relative" style="background:#f3f4f6;">${photoHtml}</div>
+                    <div class="p-4">
+                        <p class="font-semibold text-gray-900 text-sm truncate mb-2">${escHtml(a.name)}</p>
+                        <p class="text-xs text-gray-500"><span class="font-medium text-gray-600">Dati:</span> ${escHtml(meta)}</p>
+                        <p class="text-xs text-gray-500 mt-1"><span class="font-medium text-gray-600">Video:</span> ${a.videoCount || 0}</p>
+                    </div>
+                </div>`;
+        }).join('') + '</div>';
+    } else {
+        cont.innerHTML = filteredActors.map((a) => {
+            const idx = loadedActors.indexOf(a);
+            const photoHtml = a.photoUrl
+                ? `<img src="${escHtml(a.photoUrl)}" class="w-full h-full object-cover" onclick="event.stopPropagation(); openPhotoExpand('${escHtml(a.photoUrl)}')" style="cursor:zoom-in;">`
+                : `<div class="thumb-placeholder"><svg class="w-5 h-5 text-white opacity-30" fill="currentColor" viewBox="0 0 20 20"><path d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"/></svg></div>`;
+            const meta = [a.gender, a.region ? 'pronuncia '+a.region : null, (a.videoCount||0)+' video'].filter(Boolean).join(' · ');
+            return `
+                <div class="video-list-row" onclick="openEditAttore(${idx})">
+                    <div class="video-list-thumb">${photoHtml}</div>
+                    <div class="flex-1 min-w-0">
+                        <p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(a.name)}</p>
+                        <p class="text-xs text-gray-500 truncate">${escHtml(meta)}</p>
+                    </div>
+                    <button onclick="event.stopPropagation(); deleteAttore(${idx})"
+                        class="ml-2 text-gray-400 hover:text-red-600 p-2 flex-shrink-0"
+                        title="Elimina attore">${trashSvg}</button>
+                </div>`;
+        }).join('');
+    }
+
+    const isFiltered = filterAttoriGender || filterAttoriRegion;
+    countEl.textContent = isFiltered
+        ? `${filteredActors.length} di ${loadedActors.length} attori (filtrati)`
+        : `${loadedActors.length} attore/i nel database`;
+}
+
+function previewPhoto(inputId, previewId, nameId) {
+    const file = document.getElementById(inputId)?.files[0];
+    if (!file) return;
+
+    const url = URL.createObjectURL(file);
+    const preview = document.getElementById(previewId);
+    if (preview) {
+        preview.src = url;
+        preview.style.display = 'block';
+    }
+    // Nascondi placeholder se esiste
+    const placeholder = document.getElementById(previewId.replace('preview','placeholder'));
+    if (placeholder) placeholder.style.display = 'none';
+
+    const nameEl = document.getElementById(nameId);
+    if (nameEl) nameEl.textContent = file.name.length > 20 ? file.name.slice(0,20)+'…' : file.name;
+}
+
+function clearActorForm(prefix) {
+    ['name','gender','region'].forEach(f => {
+        const el = document.getElementById(prefix+'-actor-'+f);
+        if (el) el.value = '';
+    });
+    const photoInput = document.getElementById(prefix+'-actor-photo-input');
+    if (photoInput) photoInput.value = '';
+    const nameEl = document.getElementById(prefix+'-actor-photo-name');
+    if (nameEl) nameEl.textContent = 'Nessun file';
+    clearError('error-'+prefix+'-attore' === 'error-new-attore' ? 'error-nuovo-attore' : 'error-'+prefix+'-attore');
+}
+
+async function createAttore() {
+    clearError('error-nuovo-attore');
+    const name = document.getElementById('new-actor-name').value.trim();
+    if (!name) { showError('error-nuovo-attore','Il nome è obbligatorio.'); return; }
+
+    const btn = document.getElementById('btn-salva-attore');
+    btn.disabled = true; btn.textContent = 'Salvataggio...';
+
+    try {
+        const fd = new FormData();
+        fd.append('name', name);
+        fd.append('gender', document.getElementById('new-actor-gender').value);
+        fd.append('region', document.getElementById('new-actor-region').value.trim());
+        const photo = document.getElementById('new-actor-photo-input').files[0];
+        if (photo) fd.append('photo', photo);
+
+        const resp = await fetch(API_BASE+'/actors', { method:'POST', body: fd });
+        if (!resp.ok) { const d = await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }
+
+        closeModal('modal-nuovo-attore-overlay');
+        clearActorForm('new');
+        loadAttori();
+    } catch (e) {
+        showError('error-nuovo-attore', e.message||'Errore.');
+    } finally {
+        btn.disabled = false; btn.textContent = 'Salva attore';
+    }
+}
+
+function openEditAttore(idx) {
+    const a = loadedActors[idx];
+    if (!a) return;
+    editingActorId = a.id;
+
+    document.getElementById('edit-actor-name').value   = a.name || '';
+    document.getElementById('edit-actor-gender').value = a.gender || '';
+    document.getElementById('edit-actor-region').value = a.region || '';
+    document.getElementById('edit-actor-photo-input').value = '';
+    document.getElementById('edit-actor-photo-name').textContent = '';
+
+    const img  = document.getElementById('edit-actor-photo-preview');
+    const ph   = document.getElementById('edit-actor-photo-placeholder');
+    if (a.photoUrl) {
+        img.src = a.photoUrl; img.style.display = 'block'; ph.style.display = 'none';
+    } else {
+        img.style.display = 'none'; ph.style.display = 'flex';
+    }
+
+    clearError('error-modifica-attore');
+    openModal('modal-modifica-attore-overlay');
+}
+
+async function updateAttore() {
+    clearError('error-modifica-attore');
+    const name = document.getElementById('edit-actor-name').value.trim();
+    if (!name) { showError('error-modifica-attore','Il nome è obbligatorio.'); return; }
+
+    const btn = document.getElementById('btn-update-attore');
+    btn.disabled = true; btn.textContent = 'Salvataggio...';
+
+    try {
+        const fd = new FormData();
+        fd.append('name', name);
+        fd.append('gender', document.getElementById('edit-actor-gender').value);
+        fd.append('region', document.getElementById('edit-actor-region').value.trim());
+        const photo = document.getElementById('edit-actor-photo-input').files[0];
+        if (photo) fd.append('photo', photo);
+
+        const resp = await fetch(API_BASE+'/actors/'+editingActorId, { method:'PUT', body: fd });
+        if (!resp.ok) { const d = await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }
+
+        closeModal('modal-modifica-attore-overlay');
+        loadAttori();
+    } catch (e) {
+        showError('error-modifica-attore', e.message||'Errore.');
+    } finally {
+        btn.disabled = false; btn.textContent = 'Salva modifiche';
+    }
+}
+
+async function deleteAttore(idx) {
+    const a = loadedActors[idx];
+    if (!a) return;
+    if (!confirm('Eliminare l\'attore "' + a.name + '"?')) return;
+    try {
+        const resp = await fetch(API_BASE+'/actors/'+a.id, { method:'DELETE' });
+        if (!resp.ok) throw new Error('Errore eliminazione');
+        loadAttori();
+    } catch (e) {
+        alert('Errore: ' + e.message);
+    }
+}
+
+// ============================================================
+// USP
+// ============================================================
+async function loadUsp() {
+    try {
+        const resp = await fetch(API_BASE+'/usp');
+        loadedUsps = await resp.json();
+        renderUsp();
+    } catch(e) {
+        document.getElementById('usp-container').innerHTML = '<p class="text-red-400 text-sm text-center py-12">Errore caricamento.</p>';
+    }
+}
+
+function renderUsp() {
+    applyViewToggleUI('usp');
+    const cont = document.getElementById('usp-container');
+    const countEl = document.getElementById('usp-count');
+
+    if (!loadedUsps.length) {
+        cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessuna USP nel database.</p>';
+        countEl.textContent = '';
+        return;
+    }
+
+    const mode = viewModes.usp;
+    const trashSvg = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>`;
+
+    if (mode === 'grid') {
+        cont.innerHTML = '<div class="grid grid-cols-3 gap-6">' + loadedUsps.map((u, idx) => `
+            <div class="bg-white rounded-lg border border-gray-200 p-5 hover:shadow-md transition cursor-pointer relative group"
+                 onclick="openEditUsp(${idx})">
+                <button onclick="event.stopPropagation(); deleteUsp(${idx})"
+                    class="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 border border-gray-200 text-gray-500 hover:text-red-600 hover:border-red-200 opacity-0 group-hover:opacity-100 transition flex items-center justify-center shadow-sm"
+                    title="Elimina USP">${trashSvg}</button>
+                <p class="font-semibold text-gray-900 text-sm truncate mb-2 pr-8">${escHtml(u.label)}</p>
+                <p class="text-xs text-gray-500 mb-3" style="display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;">${escHtml(u.description)}</p>
+                <p class="text-xs text-gray-500"><span class="font-medium text-gray-600">Video:</span> ${u.videoCount || 0}</p>
+            </div>`).join('') + '</div>';
+    } else {
+        cont.innerHTML = loadedUsps.map((u, idx) => `
+            <div class="video-list-row" onclick="openEditUsp(${idx})">
+                <div class="flex-1 min-w-0">
+                    <p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(u.label)}</p>
+                    <p class="text-xs text-gray-500 truncate">${escHtml(u.description)} · ${u.videoCount||0} video</p>
+                </div>
+                <button onclick="event.stopPropagation(); deleteUsp(${idx})"
+                    class="ml-2 text-gray-400 hover:text-red-600 p-2 flex-shrink-0"
+                    title="Elimina USP">${trashSvg}</button>
+            </div>`).join('');
+    }
+
+    countEl.textContent = `${loadedUsps.length} USP nel catalogo`;
+}
+
+function clearUspForm(prefix) {
+    document.getElementById(prefix+'-usp-label').value = '';
+    document.getElementById(prefix+'-usp-desc').value  = '';
+    clearError('error-'+(prefix==='new'?'nuova':'modifica')+'-usp');
+}
+
+async function createUsp() {
+    clearError('error-nuova-usp');
+    const label = document.getElementById('new-usp-label').value.trim();
+    const desc  = document.getElementById('new-usp-desc').value.trim();
+    if (!label||!desc) { showError('error-nuova-usp','Label e descrizione sono obbligatorie.'); return; }
+
+    const btn = document.getElementById('btn-salva-usp');
+    btn.disabled = true; btn.textContent = 'Salvataggio...';
+
+    try {
+        const resp = await fetch(API_BASE+'/usp', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({label, description:desc})
+        });
+        if (!resp.ok) { const d = await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }
+        closeModal('modal-nuova-usp-overlay');
+        clearUspForm('new');
+        loadUsp();
+    } catch (e) {
+        showError('error-nuova-usp', e.message||'Errore.');
+    } finally {
+        btn.disabled = false; btn.textContent = 'Salva USP';
+    }
+}
+
+function openEditUsp(idx) {
+    const u = loadedUsps[idx];
+    if (!u) return;
+    editingUspId = u.id;
+    document.getElementById('edit-usp-label').value = u.label;
+    document.getElementById('edit-usp-desc').value  = u.description;
+    clearError('error-modifica-usp');
+    openModal('modal-modifica-usp-overlay');
+}
+
+async function updateUsp() {
+    clearError('error-modifica-usp');
+    const label = document.getElementById('edit-usp-label').value.trim();
+    const desc  = document.getElementById('edit-usp-desc').value.trim();
+    if (!label||!desc) { showError('error-modifica-usp','Label e descrizione sono obbligatorie.'); return; }
+
+    const btn = document.getElementById('btn-update-usp');
+    btn.disabled = true; btn.textContent = 'Salvataggio...';
+
+    try {
+        const resp = await fetch(API_BASE+'/usp/'+editingUspId, {
+            method:'PUT', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({label, description:desc})
+        });
+        if (!resp.ok) { const d = await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }
+        closeModal('modal-modifica-usp-overlay');
+        loadUsp();
+    } catch (e) {
+        showError('error-modifica-usp', e.message||'Errore.');
+    } finally {
+        btn.disabled = false; btn.textContent = 'Salva modifiche';
+    }
+}
+
+async function deleteUsp(idx) {
+    const u = loadedUsps[idx];
+    if (!u) return;
+    if (!confirm('Eliminare la USP "' + u.label + '"?')) return;
+    try {
+        const resp = await fetch(API_BASE+'/usp/'+u.id, {method:'DELETE'});
+        if (!resp.ok) throw new Error('Errore eliminazione');
+        loadUsp();
+    } catch (e) {
+        alert('Errore: ' + e.message);
+    }
+}
+
+// ============================================================
+// REVIEW MODAL (apre per video pending o appena analizzati)
+// ============================================================
+async function openReviewModal(videoId) {
+    reviewState = { videoId, file:null, videoUrl:null, actors:[], analysis:null };
+
+    // Verifica se abbiamo il file locale (upload appena fatto)
+    const localUpload = uploads.find(u => u.videoId === videoId);
+    if (localUpload?.file) reviewState.file = localUpload.file;
+
+    clearError('error-review');
+    openModal('modal-review-overlay');
+
+    // Carica analisi
+    let analysis;
+    let isFailed = false;
+    try {
+        const resp = await fetch(API_BASE+'/videos/analysis-status/'+videoId);
+        const data = await resp.json();
+        if (data.status === 'analysis_failed') {
+            isFailed = true;
+        } else {
+            analysis = data.analysis || (localUpload?.analysisData);
+        }
+    } catch(e) {
+        analysis = localUpload?.analysisData;
+    }
+    if (isFailed) {
+        closeReviewModal();
+        alert('L\'analisi di questo video è fallita. Riprova dalla libreria.');
+        return;
+    }
+    if (!analysis || analysis.error) {
+        closeReviewModal();
+        alert('Analisi non disponibile per questo video.');
+        return;
+    }
+    reviewState.analysis = analysis;
+
+    // Carica URL video (presigned)
+    const player = document.getElementById('review-video-player');
+    player.src = '';
+    let videoSrc;
+    if (reviewState.file) {
+        videoSrc = URL.createObjectURL(reviewState.file);
+    } else {
+        try {
+            const r = await fetch(API_BASE+'/videos/'+videoId+'/url');
+            const d = await r.json();
+            videoSrc = d.videoUrl;
+            reviewState.videoUrl = videoSrc;
+        } catch(e) {}
+    }
+    if (videoSrc) player.src = videoSrc;
+
+    // Pre-fill titolo (dal video corrente, recuperabile dalla lista o dall'analisi)
+    let videoName = '';
+    const inList = loadedVideos.find(v => v.id === videoId);
+    if (inList) videoName = inList.name;
+    else if (localUpload) videoName = localUpload.name;
+    document.getElementById('review-title').value = videoName;
+
+    // Pre-fill descrizione + nuovi campi marketing + USP + stagionalità
+    document.getElementById('review-description').value = analysis.description || '';
+    document.getElementById('review-hook').value          = analysis.hook || '';
+    document.getElementById('review-body').value          = analysis.body || '';
+    document.getElementById('review-cta').value           = analysis.cta || '';
+    document.getElementById('review-spoken-copy').value   = analysis.spokenCopy || '';
+    ['winter','spring','summer','fall'].forEach(s => {
+        const cb = document.getElementById('season-'+s);
+        if (cb) cb.checked = Array.isArray(analysis.seasonality) && analysis.seasonality.includes(s);
+    });
+
+    // Carica USP options + match tollerante
+    await loadReviewUsp(analysis.usp);
+    const uspSel = document.getElementById('review-usp');
+    document.getElementById('review-usp-confidence').textContent = analysis.usp ? `Suggerito dall'analisi: "${analysis.usp}"` : '';
+    document.getElementById('review-usp-reason').textContent = analysis.uspReason ? `Perché: ${analysis.uspReason}` : '';
+    document.getElementById('review-seasonality-reason').textContent = analysis.seasonalityReason ? `Perché: ${analysis.seasonalityReason}` : '';
+
+    // Carica DB actors (per matching)
+    try {
+        const r = await fetch(API_BASE+'/actors');
+        loadedActors = await r.json();
+    } catch(e) { loadedActors = []; }
+
+    // Nuovo formato: analysis.candidates con foto + suggerimenti gender/region da Gemini
+    const cands = analysis.candidates || analysis.actors || [];
+    reviewState.actors = cands.map((c, i) => {
+        // Se è matched con un attore esistente del DB, prendi nome/gender/region DAL DB
+        // (i suggerimenti di Gemini sono ignorati perché Gemini non sa chi è davvero la persona).
+        const dbActor = c.actorId ? loadedActors.find(x => x.id === c.actorId) : null;
+        return {
+            idx: i,
+            tempId: c.tempId || null,
+            actorId: c.actorId || null,
+            isNew: c.isNew !== undefined ? c.isNew : !c.actorId,
+            embedding: c.embedding || [],
+            photoStorageUrl: c.photoStorageUrl || null,
+            photoIsTempDraft: !!c.photoIsTempDraft,
+            photoUrl: c.photoUrl || (dbActor?.photoUrl ?? null),
+            name: dbActor
+                ? dbActor.name
+                : (c.suggestedName || c.name || 'Persona ' + (i + 1)),
+            gender: dbActor
+                ? (dbActor.gender || '')
+                : (c.suggestedGender || c.gender || ''),
+            region: dbActor
+                ? (dbActor.region || '')
+                : (['Nord','Centro','Sud'].includes(c.suggestedRegion || c.region) ? (c.suggestedRegion || c.region) : ''),
+            presencePercent: c.presencePercent,
+            framesCount: c.framesCount,
+            timeRange: c.timeRange,
+            confidence: c.confidence || (c.matchDistance != null ? Math.max(0, 1 - c.matchDistance) : 0.9),
+        };
+    });
+
+    renderReviewActorCards();
+}
+
+function closeReviewModal() {
+    const p = document.getElementById('review-video-player');
+    if (p) { p.pause(); p.src=''; }
+    closeModal('modal-review-overlay');
+    closeInlineUspForm();
+}
+
+async function loadReviewUsp(selectedLabel) {
+    const sel = document.getElementById('review-usp');
+    try {
+        const resp = await fetch(API_BASE+'/usp');
+        const usps = await resp.json();
+        loadedUsps = usps;
+
+        // Match tollerante: prima esatto, poi prefisso (prima del ':'), poi case-insensitive
+        let matchedLabel = '';
+        if (selectedLabel) {
+            const exact = usps.find(u => u.label === selectedLabel);
+            if (exact) matchedLabel = exact.label;
+            else {
+                const prefix = selectedLabel.split(':')[0].trim();
+                const ci = usps.find(u => u.label.toLowerCase() === prefix.toLowerCase());
+                if (ci) matchedLabel = ci.label;
+            }
+        }
+        sel.innerHTML = '<option value="">— Nessuna —</option>' +
+            usps.map(u => `<option value="${escHtml(u.label)}" ${u.label===matchedLabel?'selected':''}>${escHtml(u.label)}</option>`).join('');
+    } catch(e) {
+        sel.innerHTML = '<option value="">Errore caricamento</option>';
+    }
+}
+
+// ----- Frame extraction da video (per attori senza foto DB) -----
+async function extractActorFrames() {
+    const player = document.getElementById('review-video-player');
+    if (!player.src) return;
+
+    // Hidden video element per estrarre frame senza disturbare il player
+    const hidden = document.createElement('video');
+    hidden.src = player.src;
+    hidden.crossOrigin = 'anonymous';
+    hidden.muted = true;
+    hidden.preload = 'auto';
+    hidden.style.cssText = 'position:absolute; left:-9999px; width:200px; height:200px;';
+    document.body.appendChild(hidden);
+
+    await new Promise((res, rej) => {
+        hidden.addEventListener('loadedmetadata', res, { once: true });
+        hidden.addEventListener('error', () => res(), { once: true });
+        setTimeout(res, 3000);
+    });
+
+    for (const act of reviewState.actors) {
+        if (act.photoUrl) continue; // già ha foto DB
+        const t = (act.appearanceTimestamp && act.appearanceTimestamp > 0)
+            ? act.appearanceTimestamp
+            : Math.min(2, (hidden.duration||5)/2);
+        try {
+            await new Promise((res) => {
+                const onSeek = () => { hidden.removeEventListener('seeked', onSeek); res(); };
+                hidden.addEventListener('seeked', onSeek);
+                hidden.currentTime = Math.min(t, hidden.duration - 0.1 || t);
+                setTimeout(res, 2000); // safety timeout
+            });
+
+            // Calcolo crop: usa faceBoundingBox di Gemini (con margine) se presente, altrimenti centro
+            const vw = hidden.videoWidth, vh = hidden.videoHeight;
+            let sx, sy, sw, sh;
+            const bb = act.faceBoundingBox;
+            if (bb && typeof bb.x === 'number' && typeof bb.y === 'number'
+                  && typeof bb.w === 'number' && typeof bb.h === 'number'
+                  && bb.w > 0 && bb.h > 0) {
+                // Espandi del 40% per dare aria intorno al viso e mantenere ratio quadrato
+                const cx = (bb.x + bb.w/2) * vw;
+                const cy = (bb.y + bb.h/2) * vh;
+                const boxSide = Math.max(bb.w*vw, bb.h*vh) * 1.6; // 60% di margine totale
+                let side = Math.min(boxSide, vw, vh);
+                sx = Math.max(0, Math.min(vw - side, cx - side/2));
+                sy = Math.max(0, Math.min(vh - side, cy - side/2));
+                sw = sh = side;
+            } else {
+                // Fallback: quadrato centrato
+                const side = Math.min(vw, vh);
+                sx = (vw - side)/2; sy = (vh - side)/2; sw = sh = side;
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 400; canvas.height = 400;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#000'; ctx.fillRect(0,0,400,400);
+            try {
+                ctx.drawImage(hidden, sx, sy, sw, sh, 0, 0, 400, 400);
+                act.frameUrl = canvas.toDataURL('image/jpeg', 0.85);
+                // Estraggo anche blob per upload
+                await new Promise(r => canvas.toBlob(b => { act.frameBlob = b; r(); }, 'image/jpeg', 0.85));
+            } catch(e) {
+                // CORS bloccato — skip
+            }
+            renderReviewActorCards();
+        } catch(e) {}
+    }
+
+    hidden.remove();
+}
+
+function renderReviewActorCards() {
+    const el = document.getElementById('review-actors-cards');
+    if (!reviewState.actors.length) {
+        el.innerHTML = '<p class="text-sm text-gray-400 italic">Nessun attore riconosciuto.</p>';
+        return;
+    }
+    el.innerHTML = reviewState.actors.map((a, idx) => {
+        const photoSrc = a.photoUrl;
+        const photo = photoSrc
+            ? `<img src="${escHtml(photoSrc)}" class="actor-review-photo" alt="" onclick="event.stopPropagation(); openPhotoExpand('${escHtml(photoSrc)}')">`
+            : `<div class="actor-photo-placeholder-lg">👤</div>`;
+
+        const isMatched = !!a.actorId;
+        const badge = isMatched
+            ? `<span class="text-xs text-green-700 font-medium">✓ Già nel DB</span>`
+            : `<span class="text-xs text-amber-700 font-medium">+ Nuovo</span>`;
+        const presence = a.presencePercent != null
+            ? `<span class="text-xs text-gray-400">${a.presencePercent}% del video</span>` : '';
+
+        return `
+            <div class="actor-review-card">
+                ${photo}
+                <div class="flex-1 min-w-0 space-y-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        ${badge}
+                        ${presence}
+                    </div>
+                    <input type="text" placeholder="Nome attore"
+                        value="${escHtml(a.name||'')}"
+                        oninput="reviewState.actors[${idx}].name = this.value"
+                        class="w-full px-2 py-1 border border-gray-300 rounded text-sm">
+                    <div class="flex gap-2">
+                        <select onchange="reviewState.actors[${idx}].gender = this.value"
+                            class="flex-1 px-2 py-1 border border-gray-300 rounded text-xs">
+                            <option value=""  ${!a.gender ? 'selected':''}>Sesso —</option>
+                            <option value="M" ${a.gender==='M'?'selected':''}>M</option>
+                            <option value="F" ${a.gender==='F'?'selected':''}>F</option>
+                        </select>
+                        <select onchange="reviewState.actors[${idx}].region = this.value"
+                            class="flex-1 px-2 py-1 border border-gray-300 rounded text-xs">
+                            <option value=""       ${!a.region ? 'selected':''}>Pronuncia —</option>
+                            <option value="Nord"   ${a.region==='Nord'?'selected':''}>Nord</option>
+                            <option value="Centro" ${a.region==='Centro'?'selected':''}>Centro</option>
+                            <option value="Sud"    ${a.region==='Sud'?'selected':''}>Sud</option>
+                        </select>
+                    </div>
+                    ${!isMatched ? `<button onclick="openActorMatch(${idx})" class="text-xs text-blue-600 hover:underline">Abbina ad attore esistente</button>` : ''}
+                </div>
+                <button onclick="removeReviewActor(${idx})" class="text-gray-400 hover:text-red-500 text-xl leading-none flex-shrink-0 self-start" title="Scarta">×</button>
+            </div>`;
+    }).join('');
+}
+
+function removeReviewActor(idx) {
+    reviewState.actors.splice(idx, 1);
+    renderReviewActorCards();
+}
+
+function unmatchActor(idx) {
+    const a = reviewState.actors[idx];
+    a.actorId = null;
+    a.photoUrl = null;
+    a.mode = 'unmatched';
+    renderReviewActorCards();
+}
+
+function addManualReviewActor() {
+    // Apre il modal "Aggiungi attore" in modalità "ADD" — l'utente sceglie dal DB
+    // oppure clicca "+ Crea nuovo attore" se non lo trova.
+    pickerMode = 'add';
+    matchTargetActorIdx = null;
+    document.getElementById('actor-match-search').value = '';
+    // Aggiorna titolo del modal
+    const titleEl = document.querySelector('#modal-actor-match-overlay h2');
+    if (titleEl) titleEl.textContent = 'Aggiungi attore';
+    // Aggiorna testo del bottone "Crea nuovo"
+    const newBtn = document.getElementById('actor-match-new-btn');
+    if (newBtn) newBtn.textContent = '+ Crea nuovo attore';
+    renderActorMatchOptions();
+    openModal('modal-actor-match-overlay');
+}
+
+// ----- Add new actor (apre form pre-popolato con dati di review) -----
+let newActorPhotoOverride = null; // se l'utente cambia la foto
+
+function openAddNewActor(idx) {
+    newActorTargetIdx = idx;
+    newActorPhotoOverride = null;
+    const a = reviewState.actors[idx];
+
+    document.getElementById('new-review-actor-name').value   = a.geminiName || '';
+    document.getElementById('new-review-actor-gender').value = a.gender || '';
+    document.getElementById('new-review-actor-region').value = a.region || '';
+
+    const preview = document.getElementById('new-review-actor-photo-preview');
+    const sourceLabel = document.getElementById('new-review-actor-photo-source');
+    if (a.frameUrl) {
+        preview.src = a.frameUrl;
+        sourceLabel.textContent = 'Frame video';
+    } else {
+        preview.src = '';
+        sourceLabel.textContent = 'Nessuna foto';
+    }
+    document.getElementById('new-review-actor-photo-file').value = '';
+    clearError('error-new-review-actor');
+    openModal('modal-new-actor-review-overlay');
+}
+
+function closeNewActorReviewModal() {
+    closeModal('modal-new-actor-review-overlay');
+    newActorTargetIdx = null;
+    newActorPhotoOverride = null;
+}
+
+function onNewActorReviewPhotoChange() {
+    const file = document.getElementById('new-review-actor-photo-file').files[0];
+    if (!file) return;
+    newActorPhotoOverride = file;
+    const reader = new FileReader();
+    reader.onload = e => {
+        document.getElementById('new-review-actor-photo-preview').src = e.target.result;
+        document.getElementById('new-review-actor-photo-source').textContent = 'Foto caricata';
+    };
+    reader.readAsDataURL(file);
+}
+
+async function saveNewReviewActor() {
+    clearError('error-new-review-actor');
+    if (newActorTargetIdx == null) return;
+    const a = reviewState.actors[newActorTargetIdx];
+    const name = document.getElementById('new-review-actor-name').value.trim();
+    if (!name) { showError('error-new-review-actor', 'Il nome è obbligatorio.'); return; }
+
+    const btn = document.getElementById('btn-save-new-review-actor');
+    btn.disabled = true; btn.textContent = 'Salvataggio...';
+
+    try {
+        const fd = new FormData();
+        fd.append('name', name);
+        fd.append('gender', document.getElementById('new-review-actor-gender').value);
+        fd.append('region', document.getElementById('new-review-actor-region').value.trim());
+
+        // Foto: override > frame estratto
+        if (newActorPhotoOverride) {
+            fd.append('photo', newActorPhotoOverride);
+        } else if (a.frameBlob) {
+            fd.append('photo', a.frameBlob, 'frame.jpg');
+        }
+
+        const resp = await fetch(API_BASE+'/actors', { method:'POST', body: fd });
+        if (!resp.ok) { const d = await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }
+        const created = await resp.json();
+
+        // Aggiorna l'attore review come "matched" al nuovo ID
+        a.actorId = created.id;
+        a.photoUrl = created.photoUrl || null;
+        a.geminiName = created.name;
+        a.gender = created.gender || '';
+        a.region = created.region || '';
+        a.mode = 'matched';
+
+        // Refresh DB actors
+        loadedActors.push(created);
+
+        closeNewActorReviewModal();
+        renderReviewActorCards();
+    } catch(e) {
+        showError('error-new-review-actor', e.message||'Errore');
+    } finally {
+        btn.disabled = false; btn.textContent = 'Salva attore';
+    }
+}
+
+// ----- Match modal -----
+function openActorMatch(idx) {
+    pickerMode = 'match';
+    matchTargetActorIdx = idx;
+    document.getElementById('actor-match-search').value = '';
+    const titleEl = document.querySelector('#modal-actor-match-overlay h2');
+    if (titleEl) titleEl.textContent = 'Abbina attore';
+    const newBtn = document.getElementById('actor-match-new-btn');
+    if (newBtn) newBtn.textContent = '+ Crea nuovo attore con questi dati';
+    renderActorMatchOptions();
+    openModal('modal-actor-match-overlay');
+}
+function closeActorMatchModal() {
+    closeModal('modal-actor-match-overlay');
+    matchTargetActorIdx = null;
+}
+function changeActorMatch(idx) { openActorMatch(idx); }
+
+function renderActorMatchOptions() {
+    const q = (document.getElementById('actor-match-search').value||'').toLowerCase().trim();
+    const list = document.getElementById('actor-match-list');
+    const filtered = loadedActors.filter(a =>
+        !q || a.name.toLowerCase().includes(q) || (a.region||'').toLowerCase().includes(q)
+    );
+    if (!filtered.length) {
+        list.innerHTML = '<p class="text-xs text-gray-400 text-center py-3">Nessun attore trovato.</p>';
+        return;
+    }
+    list.innerHTML = filtered.map(a => `
+        <button onclick="selectActorMatch('${escHtml(a.id)}')" class="w-full flex items-center gap-3 p-2 hover:bg-gray-50 rounded-lg text-left">
+            ${a.photoUrl
+                ? `<img src="${escHtml(a.photoUrl)}" class="w-10 h-10 rounded-full object-cover">`
+                : `<div class="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-400">👤</div>`}
+            <div class="flex-1 min-w-0">
+                <p class="text-sm font-medium text-gray-900 truncate">${escHtml(a.name)}</p>
+                <p class="text-xs text-gray-500">${escHtml(a.gender||'')}${a.gender&&a.region?' · ':''}${escHtml(a.region||'')}</p>
+            </div>
+        </button>
+    `).join('');
+}
+
+function selectActorMatch(actorId) {
+    const dbA = loadedActors.find(x => x.id === actorId);
+    if (!dbA) return;
+
+    if (pickerMode === 'add') {
+        // Aggiungi una nuova riga alla review collegata a questo attore DB
+        reviewState.actors.push({
+            idx: reviewState.actors.length,
+            tempId: null,
+            actorId: dbA.id,
+            isNew: false,
+            embedding: Array.isArray(dbA.faceEmbedding) ? dbA.faceEmbedding : [],
+            photoStorageUrl: null,
+            photoIsTempDraft: false,
+            photoUrl: dbA.photoUrl || null,
+            name: dbA.name,
+            gender: dbA.gender || '',
+            region: dbA.region || '',
+            presencePercent: null,
+            framesCount: 0,
+            timeRange: null,
+            confidence: 0.9,
+        });
+    } else if (matchTargetActorIdx != null) {
+        const a = reviewState.actors[matchTargetActorIdx];
+        a.actorId = actorId;
+        a.photoUrl = dbA.photoUrl || a.photoUrl;
+        a.name = dbA.name;
+        a.gender = dbA.gender || '';
+        a.region = dbA.region || '';
+        a.mode = 'matched';
+    }
+
+    closeActorMatchModal();
+    renderReviewActorCards();
+}
+
+function convertToNewActor() {
+    const wasAddMode = pickerMode === 'add';
+    const idx = matchTargetActorIdx;
+    closeActorMatchModal();
+
+    if (wasAddMode) {
+        // Crea un entry vuoto e aprilo nel form "Aggiungi nuovo attore"
+        reviewState.actors.push({
+            idx: reviewState.actors.length,
+            geminiName: '', name: '',
+            gender: '', region: '',
+            confidence: 0.9, appearanceTimestamp: null, faceBoundingBox: null,
+            actorId: null, mode: 'unmatched', isNew: true,
+            photoUrl: null, frameUrl: null, frameBlob: null, isManual: true,
+            embedding: [], photoStorageUrl: null, photoIsTempDraft: false,
+        });
+        renderReviewActorCards();
+        openAddNewActor(reviewState.actors.length - 1);
+    } else if (idx != null) {
+        openAddNewActor(idx);
+    }
+}
+
+// ----- Inline USP add -----
+function openInlineUspForm() {
+    document.getElementById('inline-usp-form').style.display = 'block';
+    document.getElementById('inline-usp-label').value = '';
+    document.getElementById('inline-usp-desc').value = '';
+    clearError('error-inline-usp');
+    document.getElementById('inline-usp-label').focus();
+}
+function closeInlineUspForm() {
+    document.getElementById('inline-usp-form').style.display = 'none';
+}
+async function saveInlineUsp() {
+    clearError('error-inline-usp');
+    const label = document.getElementById('inline-usp-label').value.trim();
+    const desc  = document.getElementById('inline-usp-desc').value.trim();
+    if (!label || !desc) { showError('error-inline-usp','Label e descrizione obbligatorie.'); return; }
+    const btn = document.getElementById('btn-save-inline-usp');
+    btn.disabled = true; btn.textContent = 'Salvataggio...';
+    try {
+        const resp = await fetch(API_BASE+'/usp', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({label, description: desc})
+        });
+        if (!resp.ok) { const d=await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }
+        // Ricarica le USP nel dropdown e seleziona quella nuova
+        await loadReviewUsp(label);
+        closeInlineUspForm();
+    } catch(e) {
+        showError('error-inline-usp', e.message);
+    } finally {
+        btn.disabled = false; btn.textContent = 'Salva USP';
+    }
+}
+
+// ----- Salva review -----
+async function saveReview() {
+    clearError('error-review');
+    const btn = document.getElementById('btn-save-review');
+    btn.disabled = true; btn.textContent = 'Salvataggio...';
+
+    const name          = document.getElementById('review-title').value.trim();
+    const description   = document.getElementById('review-description').value.trim();
+    const hook          = document.getElementById('review-hook').value.trim();
+    const body          = document.getElementById('review-body').value.trim();
+    const cta           = document.getElementById('review-cta').value.trim();
+    const spokenCopy    = document.getElementById('review-spoken-copy').value.trim();
+    const uspLabel      = document.getElementById('review-usp').value;
+    const seasonality   = ['winter','spring','summer','fall'].filter(s => document.getElementById('season-'+s)?.checked);
+
+    if (!name) {
+        showError('error-review', 'Inserisci un titolo.');
+        btn.disabled = false; btn.textContent = 'Conferma e salva';
+        return;
+    }
+    if (!uspLabel) {
+        showError('error-review', 'Seleziona una USP.');
+        btn.disabled = false; btn.textContent = 'Conferma e salva';
+        return;
+    }
+
+    // Validazione: ogni attore deve avere un nome
+    const missingName = reviewState.actors.find(a => !a.name || !a.name.trim());
+    if (missingName) {
+        showError('error-review', 'Tutti gli attori devono avere un nome (o scartali con la X).');
+        btn.disabled = false; btn.textContent = 'Conferma e salva';
+        return;
+    }
+
+    const actorsPayload = reviewState.actors.map(a => {
+        // Se è già matched ad un attore esistente del DB: aggiorno i suoi campi
+        if (a.actorId) {
+            return {
+                actorId: a.actorId,
+                name: a.name.trim(),
+                gender: a.gender || null,
+                region: a.region || null,
+                confidence: a.confidence,
+            };
+        }
+        // Nuovo attore: invio embedding + photo draft per crearlo lato backend
+        return {
+            name: a.name.trim(),
+            gender: a.gender || null,
+            region: a.region || null,
+            embedding: a.embedding,
+            photoStorageUrl: a.photoStorageUrl,
+            photoIsTempDraft: a.photoIsTempDraft,
+            confidence: a.confidence,
+        };
+    });
+
+    try {
+        const resp = await fetch(API_BASE+'/videos/'+reviewState.videoId+'/confirm', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+                name, description, hook, body, cta, spokenCopy,
+                uspLabel, seasonality, actors: actorsPayload
+            })
+        });
+        if (!resp.ok) { const d = await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }
+
+        const uIdx = uploads.findIndex(u => u.videoId === reviewState.videoId);
+        if (uIdx >= 0) { uploads[uIdx].status = 'done'; renderUploadWidget(); }
+
+        closeReviewModal();
+        loadLibreria();
+    } catch(e) {
+        showError('error-review', 'Errore: '+e.message);
+    } finally {
+        btn.disabled = false; btn.textContent = 'Conferma e salva';
+    }
+}
+
+async function deleteReviewVideo() {
+    if (!confirm('Scartare questo video? Verrà eliminato definitivamente.')) return;
+    try {
+        const resp = await fetch(API_BASE+'/videos/'+reviewState.videoId, { method:'DELETE' });
+        if (!resp.ok) throw new Error('Errore eliminazione');
+        // Rimuovi dal widget se presente
+        const uIdx = uploads.findIndex(u => u.videoId === reviewState.videoId);
+        if (uIdx >= 0) uploads.splice(uIdx, 1);
+        renderUploadWidget();
+        closeReviewModal();
+        loadLibreria();
+    } catch(e) {
+        showError('error-review', 'Errore: '+e.message);
+    }
+}
+
+// ============================================================
+// INIT — al caricamento: carica libreria + ricostruisci widget da video pending
+// ============================================================
+document.addEventListener('DOMContentLoaded', async () => {
+    await loadLibreria();
+    // Ricostruisci il widget SOLO da video in analisi (i pending/falliti sono visibili in libreria)
+    const inProgress = loadedVideos.filter(v => v.status === 'analyzing');
+    if (inProgress.length > 0) {
+        inProgress.forEach(v => {
+            // Calcola progresso "reale" basato sul tempo trascorso dall'inizio analisi
+            const startedAt = v.updatedAt ? new Date(v.updatedAt).getTime() : Date.now();
+            const elapsedSec = Math.max(0, (Date.now() - startedAt) / 1000);
+            // Formula inversa di quella del tick: ~0.75%/sec medio
+            const fakeProgress = Math.min(95, 5 + elapsedSec * 0.75);
+
+            const item = {
+                id: 'restored-'+v.id,
+                name: v.name,
+                file: null,
+                status: 'analyzing',
+                progress: 100,
+                fakeProgress,
+                videoId: v.id,
+                error: null,
+                analysisData: null,
+            };
+            uploads.push(item);
+            pollItemAnalysis(item);
+        });
+        renderUploadWidget();
+        openUploadWidget();
+    }
+});
+</script>
+</body>
+</html>

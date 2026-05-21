@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+*.mp4
+*.avi
+*.mov
+.claude/
+face-models/

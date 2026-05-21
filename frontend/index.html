@@ -973,6 +973,89 @@
 
 
 <!-- ============================================================ -->
+<!-- PAGE: DETTAGLIO CLIENTE                                      -->
+<!-- ============================================================ -->
+<div id="page-cliente-detail" class="page">
+    <main class="max-w-6xl mx-auto px-6 py-6">
+        <!-- Top bar -->
+        <div class="flex items-center mb-6">
+            <button onclick="backToClienti()" class="text-sm text-blue-600 hover:underline flex items-center gap-1">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                Torna ai clienti
+            </button>
+        </div>
+
+        <div class="bg-white rounded-lg border border-gray-200 px-8 py-6">
+
+            <!-- NOME CLIENTE (heading) -->
+            <div class="content-section">
+                <div class="content-label">Nome cliente</div>
+                <input type="text" id="edit-cliente-nome" class="content-input title-input" placeholder="Nome del cliente">
+            </div>
+
+            <!-- REFERENTE -->
+            <div class="content-section">
+                <div class="content-label">Referente</div>
+                <input type="text" id="edit-cliente-referente" class="content-input" placeholder="Es. Mario Rossi">
+            </div>
+
+            <!-- INDIRIZZO -->
+            <div class="content-section">
+                <div class="content-label">Indirizzo</div>
+                <input type="text" id="edit-cliente-indirizzo" class="content-input" placeholder="Es. Via Roma 1, Milano">
+            </div>
+
+            <!-- BUSINESS MANAGER FACEBOOK -->
+            <div class="content-section">
+                <div class="content-label">Business Manager Facebook</div>
+                <div id="cliente-meta-status" class="mt-2"></div>
+                <div class="mt-3">
+                    <button onclick="openMetaSelector()" id="btn-meta-connect" class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-medium hover:bg-blue-100 transition flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+                        <span id="btn-meta-connect-label">Collega Business Manager</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="error-edit-cliente" class="error-banner"></div>
+
+            <!-- Footer azioni -->
+            <div class="flex items-center justify-between pt-6 mt-2 border-t border-gray-200">
+                <button onclick="deleteClienteFromDetail()" class="px-4 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 text-sm font-medium">🗑 Elimina cliente</button>
+                <div class="flex gap-3">
+                    <button onclick="backToClienti()" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+                    <button onclick="saveClienteEdit()" id="btn-save-cliente-edit" class="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">Salva modifiche</button>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Selettore Ad Account Facebook                         -->
+<!-- ============================================================ -->
+<div id="modal-meta-selector-overlay" class="modal-overlay">
+    <div class="modal-box w-full max-w-2xl mx-4">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Collega Business Manager Facebook</h2>
+            <p class="text-sm text-gray-500 mt-1">Seleziona l'Ad Account da associare a questo cliente.</p>
+        </div>
+        <div class="p-6">
+            <div id="meta-selector-content">
+                <p class="text-gray-400 text-sm text-center py-8">Caricamento ad account…</p>
+            </div>
+            <div id="error-meta-selector" class="error-banner"></div>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 flex justify-end">
+            <button type="button" onclick="closeModal('modal-meta-selector-overlay')"
+                class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Chiudi</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
 <!-- OVERLAY: Foto ingrandita                                     -->
 <!-- ============================================================ -->
 <div id="photo-expand-overlay" class="photo-expand-overlay" onclick="closePhotoExpand()">
@@ -2927,7 +3010,7 @@ function renderClienti() {
     if (mode === 'grid') {
         cont.innerHTML = '<div class="grid grid-cols-3 gap-6">' + clientiList.map((c) => `
             <div class="bg-white rounded-lg border border-gray-200 p-5 hover:shadow-md transition cursor-pointer relative group"
-                 onclick="editCliente('${c.id}')">
+                 onclick="openClienteDetail('${c.id}')">
                 <button onclick="event.stopPropagation(); deleteCliente('${c.id}','${escHtml(c.nome).replace(/'/g,'&#39;')}')"
                     class="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 border border-gray-200 text-gray-500 hover:text-red-600 hover:border-red-200 opacity-0 group-hover:opacity-100 transition flex items-center justify-center shadow-sm"
                     title="Elimina cliente">${trashSvg}</button>
@@ -2939,7 +3022,7 @@ function renderClienti() {
         cont.innerHTML = clientiList.map((c) => {
             const meta = [c.referente, c.indirizzo].filter(Boolean).join(' · ') || '—';
             return `
-            <div class="video-list-row" onclick="editCliente('${c.id}')">
+            <div class="video-list-row" onclick="openClienteDetail('${c.id}')">
                 <div class="flex-1 min-w-0">
                     <p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(c.nome)}</p>
                     <p class="text-xs text-gray-500 truncate">${escHtml(meta)}</p>
@@ -2954,24 +3037,13 @@ function renderClienti() {
     countEl.textContent = `${clientiList.length} cliente/i nel database`;
 }
 
+let editingClienteId = null;
+
 function openNuovoCliente() {
-    document.getElementById('modal-cliente-title').textContent = 'Nuovo cliente';
     document.getElementById('cliente-edit-id').value = '';
     document.getElementById('cliente-nome').value = '';
     document.getElementById('cliente-referente').value = '';
     document.getElementById('cliente-indirizzo').value = '';
-    document.getElementById('cliente-error').classList.add('hidden');
-    openModal('modal-nuovo-cliente-overlay');
-}
-
-function editCliente(id) {
-    const c = clientiList.find(x => x.id === id);
-    if (!c) return;
-    document.getElementById('modal-cliente-title').textContent = 'Modifica cliente';
-    document.getElementById('cliente-edit-id').value = c.id;
-    document.getElementById('cliente-nome').value = c.nome || '';
-    document.getElementById('cliente-referente').value = c.referente || '';
-    document.getElementById('cliente-indirizzo').value = c.indirizzo || '';
     document.getElementById('cliente-error').classList.add('hidden');
     openModal('modal-nuovo-cliente-overlay');
 }
@@ -2981,7 +3053,6 @@ async function submitCliente(e) {
     const nome = document.getElementById('cliente-nome').value.trim();
     const referente = document.getElementById('cliente-referente').value.trim();
     const indirizzo = document.getElementById('cliente-indirizzo').value.trim();
-    const editId = document.getElementById('cliente-edit-id').value;
     const errEl = document.getElementById('cliente-error');
 
     if (!nome) {
@@ -2996,10 +3067,8 @@ async function submitCliente(e) {
     btn.textContent = 'Salvataggio...';
 
     try {
-        const method = editId ? 'PUT' : 'POST';
-        const url    = editId ? API_BASE + '/clienti/' + editId : API_BASE + '/clienti';
-        const resp   = await fetch(url, {
-            method,
+        const resp = await fetch(API_BASE + '/clienti', {
+            method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ nome, referente: referente || null, indirizzo: indirizzo || null }),
         });
@@ -3014,18 +3083,154 @@ async function submitCliente(e) {
         errEl.classList.remove('hidden');
     } finally {
         btn.disabled = false;
-        btn.textContent = 'Salva';
+        btn.textContent = 'Salva cliente';
     }
 }
 
-async function deleteCliente(id, nome) {
-    if (!confirm(`Eliminare il cliente "${nome}"?`)) return;
+// ---- Pagina dettaglio cliente (full page, come video detail) ----
+function openClienteDetail(id) {
+    const c = clientiList.find(x => x.id === id);
+    if (!c) return;
+    editingClienteId = id;
+
+    // Mostra la pagina dedicata
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-cliente-detail').classList.add('active');
+    // Tieni "Clienti" come voce attiva nel nav
+    document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+    document.getElementById('nav-clienti').classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    document.getElementById('edit-cliente-nome').value      = c.nome || '';
+    document.getElementById('edit-cliente-referente').value = c.referente || '';
+    document.getElementById('edit-cliente-indirizzo').value = c.indirizzo || '';
+    clearError('error-edit-cliente');
+
+    renderMetaStatus(c);
+}
+
+function renderMetaStatus(c) {
+    const statusEl = document.getElementById('cliente-meta-status');
+    const btnLabel = document.getElementById('btn-meta-connect-label');
+    if (c.metaAdAccountId) {
+        statusEl.innerHTML = `
+            <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-green-50 border border-green-200 rounded-lg text-sm text-green-800">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                Collegato: <span class="font-medium">${escHtml(c.metaAdAccountName || c.metaAdAccountId)}</span>
+            </div>`;
+        btnLabel.textContent = 'Cambia Ad Account';
+    } else {
+        statusEl.innerHTML = `<p class="text-sm text-gray-500">Nessun Business Manager collegato.</p>`;
+        btnLabel.textContent = 'Collega Business Manager';
+    }
+}
+
+function backToClienti() {
+    editingClienteId = null;
+    showPage('page-clienti');
+}
+
+async function saveClienteEdit() {
+    if (!editingClienteId) return;
+    const nome      = document.getElementById('edit-cliente-nome').value.trim();
+    const referente = document.getElementById('edit-cliente-referente').value.trim();
+    const indirizzo = document.getElementById('edit-cliente-indirizzo').value.trim();
+
+    if (!nome) { showError('error-edit-cliente', 'Il nome cliente è obbligatorio.'); return; }
+    clearError('error-edit-cliente');
+
+    const btn = document.getElementById('btn-save-cliente-edit');
+    btn.disabled = true; btn.textContent = 'Salvataggio...';
+
     try {
-        const resp = await fetch(API_BASE + '/clienti/' + id, { method: 'DELETE' });
-        if (!resp.ok) throw new Error('Errore ' + resp.status);
-        loadClienti();
+        const resp = await fetch(API_BASE + '/clienti/' + editingClienteId, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nome, referente: referente || null, indirizzo: indirizzo || null }),
+        });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            throw new Error(err.error || 'Errore ' + resp.status);
+        }
+        await loadClienti();
+        backToClienti();
     } catch(e) {
-        alert('Errore durante l\'eliminazione: ' + e.message);
+        showError('error-edit-cliente', e.message);
+    } finally {
+        btn.disabled = false; btn.textContent = 'Salva modifiche';
+    }
+}
+
+async function deleteClienteFromDetail() {
+    if (!editingClienteId) return;
+    const c = clientiList.find(x => x.id === editingClienteId);
+    if (!c) return;
+    if (!confirm(`Eliminare il cliente "${c.nome}"? L'operazione non è reversibile.`)) return;
+    try {
+        const resp = await fetch(API_BASE + '/clienti/' + editingClienteId, { method: 'DELETE' });
+        if (!resp.ok) throw new Error('Errore ' + resp.status);
+        await loadClienti();
+        backToClienti();
+    } catch(e) {
+        showError('error-edit-cliente', 'Errore eliminazione: ' + e.message);
+    }
+}
+
+// ---- Selettore Ad Account Facebook (placeholder per ora) ----
+async function openMetaSelector() {
+    openModal('modal-meta-selector-overlay');
+    const content = document.getElementById('meta-selector-content');
+    clearError('error-meta-selector');
+    content.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Caricamento ad account…</p>';
+
+    try {
+        const resp = await fetch(API_BASE + '/meta/adaccounts');
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            throw new Error(err.error || 'Errore ' + resp.status);
+        }
+        const accounts = await resp.json();
+        if (!accounts.length) {
+            content.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Nessun ad account trovato sul tuo Business Manager.</p>';
+            return;
+        }
+        content.innerHTML = `
+            <div class="divide-y divide-gray-100 max-h-96 overflow-y-auto -mx-2">
+                ${accounts.map(a => `
+                <div class="px-4 py-3 hover:bg-gray-50 cursor-pointer flex items-center justify-between rounded"
+                     onclick="selectMetaAdAccount('${escHtml(a.id)}','${escHtml(a.name).replace(/'/g,'&#39;')}')">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-medium text-gray-900 truncate">${escHtml(a.name)}</p>
+                        <p class="text-xs text-gray-500 truncate">${escHtml(a.id)} · ${escHtml(a.currency||'')} · ${a.business ? escHtml(a.business.name) : 'No business'}</p>
+                    </div>
+                    <span class="text-xs px-2 py-0.5 rounded-full ${a.account_status===1 ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}">${a.account_status===1 ? 'Attivo' : 'Inattivo'}</span>
+                </div>`).join('')}
+            </div>`;
+    } catch(e) {
+        content.innerHTML = `
+            <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-900">
+                <p class="font-medium mb-1">Integrazione Facebook non ancora configurata</p>
+                <p class="text-xs">${escHtml(e.message)}</p>
+                <p class="text-xs mt-2">Quando l'API sarà collegata, qui apparirà la lista degli ad account dal tuo Business Manager.</p>
+            </div>`;
+    }
+}
+
+async function selectMetaAdAccount(id, name) {
+    if (!editingClienteId) return;
+    try {
+        const resp = await fetch(API_BASE + '/clienti/' + editingClienteId, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ metaAdAccountId: id, metaAdAccountName: name }),
+        });
+        if (!resp.ok) throw new Error('Errore ' + resp.status);
+        closeModal('modal-meta-selector-overlay');
+        await loadClienti();
+        const updated = clientiList.find(x => x.id === editingClienteId);
+        if (updated) renderMetaStatus(updated);
+    } catch(e) {
+        showError('error-meta-selector', e.message);
     }
 }
 

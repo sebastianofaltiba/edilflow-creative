@@ -64,16 +64,17 @@ model USP {
 }
 
 model Client {
-  id              String   @id @default(uuid())
-  name            String
-  referente       String?
-  indirizzo       String?
-  metaAdAccountId String?  @unique  // usato per l'integrazione FB Ads (opzionale per ora)
-  geoZone         GeoZone? @relation(fields: [geoZoneId], references: [id])
-  geoZoneId       String?
-  videos          VideoClient[]
-  kpis            KPI[]
-  createdAt       DateTime @default(now())
+  id                String   @id @default(uuid())
+  name              String
+  referente         String?
+  indirizzo         String?
+  metaAdAccountId   String?  @unique  // ID ad account FB (es. act_1234567890)
+  metaAdAccountName String?           // cache del nome dell'ad account per non ri-fetcharlo
+  geoZone           GeoZone? @relation(fields: [geoZoneId], references: [id])
+  geoZoneId         String?
+  videos            VideoClient[]
+  kpis              KPI[]
+  createdAt         DateTime @default(now())
 }
 
 model GeoZone {

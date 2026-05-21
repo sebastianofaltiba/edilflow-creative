@@ -14,6 +14,8 @@ router.get("/", async (_req: Request, res: Response) => {
       nome: c.name,
       referente: c.referente,
       indirizzo: c.indirizzo,
+      metaAdAccountId: c.metaAdAccountId,
+      metaAdAccountName: c.metaAdAccountName,
       createdAt: c.createdAt,
     })));
   } catch (e) {
@@ -48,7 +50,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
 router.put("/:id", async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { nome, referente, indirizzo } = req.body;
+    const { nome, referente, indirizzo, metaAdAccountId, metaAdAccountName } = req.body;
 
     const existing = await prisma.client.findUnique({ where: { id } });
     if (!existing) {
@@ -59,12 +61,17 @@ router.put("/:id", async (req: Request, res: Response): Promise<void> => {
     const c = await prisma.client.update({
       where: { id },
       data: {
-        name:      nome?.trim()      || existing.name,
-        referente: referente !== undefined ? (referente?.trim() || null) : existing.referente,
-        indirizzo: indirizzo !== undefined ? (indirizzo?.trim() || null) : existing.indirizzo,
+        name:               nome?.trim()      || existing.name,
+        referente:          referente         !== undefined ? (referente?.trim() || null) : existing.referente,
+        indirizzo:          indirizzo         !== undefined ? (indirizzo?.trim() || null) : existing.indirizzo,
+        metaAdAccountId:    metaAdAccountId   !== undefined ? (metaAdAccountId   || null) : existing.metaAdAccountId,
+        metaAdAccountName:  metaAdAccountName !== undefined ? (metaAdAccountName || null) : existing.metaAdAccountName,
       },
     });
-    res.json({ id: c.id, nome: c.name, referente: c.referente, indirizzo: c.indirizzo });
+    res.json({
+      id: c.id, nome: c.name, referente: c.referente, indirizzo: c.indirizzo,
+      metaAdAccountId: c.metaAdAccountId, metaAdAccountName: c.metaAdAccountName,
+    });
   } catch (e) {
     console.error("Update cliente error:", e);
     res.status(500).json({ error: "Errore nell'aggiornamento del cliente" });

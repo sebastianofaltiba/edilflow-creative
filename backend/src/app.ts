@@ -8,8 +8,11 @@ import clientiRoutes from "./routes/clienti.js";
 const app = express();
 
 // Middleware
+// In development accettiamo qualsiasi origin (incluso file:// per apertura diretta dell'HTML).
+// In produzione si restringe a CORS_ORIGIN (es. https://app.edilflow.it).
+const isDev = process.env.NODE_ENV !== "production";
 app.use(cors({
-  origin: process.env.CORS_ORIGIN || "http://localhost:3000",
+  origin: isDev ? true : (process.env.CORS_ORIGIN || "http://localhost:3000"),
   methods: ["GET", "POST", "PUT", "DELETE"],
 }));
 app.use(express.json({ limit: "2mb" }));

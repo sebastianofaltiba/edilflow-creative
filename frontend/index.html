@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EdilFlow Creative</title>
+    <title>EdilFlow</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         .modal-overlay {
@@ -256,11 +256,12 @@
 <!-- HEADER -->
 <header class="bg-white border-b border-gray-200 sticky top-0 z-30">
     <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-        <h1 class="text-xl font-bold text-gray-900">EdilFlow Creative</h1>
+        <h1 class="text-xl font-bold text-gray-900">EdilFlow</h1>
         <nav class="flex items-center gap-1">
             <div class="nav-link active" id="nav-libreria" onclick="showPage('page-libreria')">Libreria<span id="nav-libreria-dot" class="nav-dot hidden"></span></div>
             <div class="nav-link"        id="nav-attori"   onclick="showPage('page-attori')">Attori</div>
             <div class="nav-link"        id="nav-usp"      onclick="showPage('page-usp')">USP</div>
+            <div class="nav-link"        id="nav-clienti"  onclick="showPage('page-clienti')">Clienti</div>
         </nav>
     </div>
 </header>
@@ -377,6 +378,67 @@
         </div>
         <p id="usp-count" class="text-sm text-gray-400 mt-6 text-center"></p>
     </main>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- PAGE: CLIENTI                                                -->
+<!-- ============================================================ -->
+<div id="page-clienti" class="page">
+    <main class="max-w-6xl mx-auto px-6 py-10">
+        <div class="flex items-center justify-between mb-8">
+            <div>
+                <h2 class="text-xl font-semibold text-gray-900">Clienti</h2>
+                <p class="text-sm text-gray-500 mt-1" id="clienti-count"></p>
+            </div>
+            <button onclick="openNuovoCliente()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">
+                + Aggiungi cliente
+            </button>
+        </div>
+        <div id="clienti-container">
+            <p class="text-gray-400 text-sm text-center py-12">Caricamento...</p>
+        </div>
+    </main>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: NUOVO / MODIFICA CLIENTE                              -->
+<!-- ============================================================ -->
+<div id="modal-nuovo-cliente-overlay" class="modal-overlay" onclick="if(event.target===this)closeModal('modal-nuovo-cliente-overlay')">
+    <div class="modal-box" style="max-width:480px" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between mb-6">
+            <h2 class="text-lg font-semibold text-gray-900" id="modal-cliente-title">Nuovo cliente</h2>
+            <button onclick="closeModal('modal-nuovo-cliente-overlay')" class="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+        </div>
+        <form id="form-cliente" onsubmit="submitCliente(event)" novalidate>
+            <input type="hidden" id="cliente-edit-id" value="">
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Nome cliente <span class="text-red-500">*</span></label>
+                    <input id="cliente-nome" type="text" placeholder="Es. Rossi Costruzioni Srl"
+                        class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Referente</label>
+                    <input id="cliente-referente" type="text" placeholder="Es. Mario Rossi"
+                        class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Indirizzo</label>
+                    <input id="cliente-indirizzo" type="text" placeholder="Es. Via Roma 1, Milano"
+                        class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+            <div id="cliente-error" class="text-red-600 text-sm mt-3 hidden"></div>
+            <div class="flex justify-end gap-3 mt-6">
+                <button type="button" onclick="closeModal('modal-nuovo-cliente-overlay')"
+                    class="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50 transition">Annulla</button>
+                <button type="submit" id="btn-salva-cliente"
+                    class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">Salva</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 
@@ -1014,11 +1076,12 @@ function showPage(pageId) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.getElementById(pageId).classList.add('active');
     document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
-    const navMap = { 'page-libreria': 'nav-libreria', 'page-attori': 'nav-attori', 'page-usp': 'nav-usp' };
+    const navMap = { 'page-libreria': 'nav-libreria', 'page-attori': 'nav-attori', 'page-usp': 'nav-usp', 'page-clienti': 'nav-clienti' };
     if (navMap[pageId]) document.getElementById(navMap[pageId]).classList.add('active');
     if (pageId === 'page-libreria') loadLibreria();
     if (pageId === 'page-attori')   loadAttori();
     if (pageId === 'page-usp')      loadUsp();
+    if (pageId === 'page-clienti')  loadClienti();
 }
 
 // ============================================================
@@ -1125,7 +1188,7 @@ function startUpload(item) {
     xhr.send(fd);
 }
 
-// Fake progress per fase di analisi: curva asintotica al 95% in ~40s
+// Fake progress per fase di analisi: curva asintotica al 95% in ~165s
 function startFakeAnalysisProgress(item) {
     if (item.fakeTimer) return;
     item.fakeProgress = item.fakeProgress || 5;
@@ -1135,9 +1198,9 @@ function startFakeAnalysisProgress(item) {
             item.fakeTimer = null;
             return;
         }
-        // Avanzamento quasi lineare, leggera frenata sul finale (95% in ~120s)
+        // Avanzamento lento con frenata progressiva (95% in ~165s)
         const remaining = 95 - item.fakeProgress;
-        item.fakeProgress += Math.max(0.375, remaining * 0.0065);
+        item.fakeProgress += Math.max(0.22, remaining * 0.004);
         if (item.fakeProgress > 95) item.fakeProgress = 95;
         renderUploadWidget();
     }, 500);
@@ -2815,6 +2878,140 @@ async function deleteReviewVideo() {
         loadLibreria();
     } catch(e) {
         showError('error-review', 'Errore: '+e.message);
+    }
+}
+
+// ============================================================
+// CLIENTI
+// ============================================================
+let clientiList = [];
+
+async function loadClienti() {
+    const container = document.getElementById('clienti-container');
+    const countEl   = document.getElementById('clienti-count');
+    container.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Caricamento...</p>';
+    try {
+        const resp = await fetch(API_BASE + '/clienti');
+        if (!resp.ok) throw new Error('Errore ' + resp.status);
+        clientiList = await resp.json();
+        countEl.textContent = clientiList.length === 0 ? '' : clientiList.length + ' cliente' + (clientiList.length !== 1 ? 'i' : '');
+        renderClienti();
+    } catch(e) {
+        container.innerHTML = '<p class="text-red-400 text-sm text-center py-12">Errore caricamento clienti.</p>';
+    }
+}
+
+function renderClienti() {
+    const container = document.getElementById('clienti-container');
+    if (clientiList.length === 0) {
+        container.innerHTML = `
+            <div class="text-center py-16 text-gray-400">
+                <svg class="mx-auto mb-3 opacity-30" width="40" height="40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17 20h5v-2a4 4 0 00-5-3.87M9 20H4v-2a4 4 0 015-3.87m6-4a4 4 0 11-8 0 4 4 0 018 0zm6 0a4 4 0 11-2 0"/>
+                </svg>
+                <p class="text-sm">Nessun cliente ancora. Aggiungine uno!</p>
+            </div>`;
+        return;
+    }
+    container.innerHTML = `
+        <div class="overflow-hidden border border-gray-200 rounded-xl">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-50 border-b border-gray-200">
+                    <tr>
+                        <th class="text-left px-5 py-3 font-medium text-gray-600">Nome cliente</th>
+                        <th class="text-left px-5 py-3 font-medium text-gray-600">Referente</th>
+                        <th class="text-left px-5 py-3 font-medium text-gray-600">Indirizzo</th>
+                        <th class="px-5 py-3"></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    ${clientiList.map(c => `
+                    <tr class="hover:bg-gray-50 transition">
+                        <td class="px-5 py-3 font-medium text-gray-900">${escHtml(c.nome)}</td>
+                        <td class="px-5 py-3 text-gray-600">${escHtml(c.referente || '—')}</td>
+                        <td class="px-5 py-3 text-gray-600">${escHtml(c.indirizzo || '—')}</td>
+                        <td class="px-5 py-3 text-right">
+                            <button onclick="editCliente('${c.id}')" class="text-blue-600 hover:text-blue-800 text-xs mr-3">Modifica</button>
+                            <button onclick="deleteCliente('${c.id}','${escHtml(c.nome)}')" class="text-red-500 hover:text-red-700 text-xs">Elimina</button>
+                        </td>
+                    </tr>`).join('')}
+                </tbody>
+            </table>
+        </div>`;
+}
+
+function openNuovoCliente() {
+    document.getElementById('modal-cliente-title').textContent = 'Nuovo cliente';
+    document.getElementById('cliente-edit-id').value = '';
+    document.getElementById('cliente-nome').value = '';
+    document.getElementById('cliente-referente').value = '';
+    document.getElementById('cliente-indirizzo').value = '';
+    document.getElementById('cliente-error').classList.add('hidden');
+    openModal('modal-nuovo-cliente-overlay');
+}
+
+function editCliente(id) {
+    const c = clientiList.find(x => x.id === id);
+    if (!c) return;
+    document.getElementById('modal-cliente-title').textContent = 'Modifica cliente';
+    document.getElementById('cliente-edit-id').value = c.id;
+    document.getElementById('cliente-nome').value = c.nome || '';
+    document.getElementById('cliente-referente').value = c.referente || '';
+    document.getElementById('cliente-indirizzo').value = c.indirizzo || '';
+    document.getElementById('cliente-error').classList.add('hidden');
+    openModal('modal-nuovo-cliente-overlay');
+}
+
+async function submitCliente(e) {
+    e.preventDefault();
+    const nome = document.getElementById('cliente-nome').value.trim();
+    const referente = document.getElementById('cliente-referente').value.trim();
+    const indirizzo = document.getElementById('cliente-indirizzo').value.trim();
+    const editId = document.getElementById('cliente-edit-id').value;
+    const errEl = document.getElementById('cliente-error');
+
+    if (!nome) {
+        errEl.textContent = 'Il nome cliente è obbligatorio.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+    errEl.classList.add('hidden');
+
+    const btn = document.getElementById('btn-salva-cliente');
+    btn.disabled = true;
+    btn.textContent = 'Salvataggio...';
+
+    try {
+        const method = editId ? 'PUT' : 'POST';
+        const url    = editId ? API_BASE + '/clienti/' + editId : API_BASE + '/clienti';
+        const resp   = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nome, referente: referente || null, indirizzo: indirizzo || null }),
+        });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            throw new Error(err.error || 'Errore ' + resp.status);
+        }
+        closeModal('modal-nuovo-cliente-overlay');
+        loadClienti();
+    } catch(err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Salva';
+    }
+}
+
+async function deleteCliente(id, nome) {
+    if (!confirm(`Eliminare il cliente "${nome}"?`)) return;
+    try {
+        const resp = await fetch(API_BASE + '/clienti/' + id, { method: 'DELETE' });
+        if (!resp.ok) throw new Error('Errore ' + resp.status);
+        loadClienti();
+    } catch(e) {
+        alert('Errore durante l\'eliminazione: ' + e.message);
     }
 }
 

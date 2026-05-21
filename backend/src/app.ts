@@ -3,6 +3,7 @@ import cors from "cors";
 import videoRoutes from "./routes/videos.js";
 import actorRoutes from "./routes/actors.js";
 import uspRoutes from "./routes/usp.js";
+import clientiRoutes from "./routes/clienti.js";
 
 const app = express();
 
@@ -17,6 +18,7 @@ app.use(express.json({ limit: "2mb" }));
 app.use("/api/videos", videoRoutes);
 app.use("/api/actors", actorRoutes);
 app.use("/api/usp", uspRoutes);
+app.use("/api/clienti", clientiRoutes);
 
 // Health check
 app.get("/health", (req, res) => {

@@ -66,9 +66,11 @@ model USP {
 model Client {
   id              String   @id @default(uuid())
   name            String
-  metaAdAccountId String   @unique
-  geoZone         GeoZone  @relation(fields: [geoZoneId], references: [id])
-  geoZoneId       String
+  referente       String?
+  indirizzo       String?
+  metaAdAccountId String?  @unique  // usato per l'integrazione FB Ads (opzionale per ora)
+  geoZone         GeoZone? @relation(fields: [geoZoneId], references: [id])
+  geoZoneId       String?
   videos          VideoClient[]
   kpis            KPI[]
   createdAt       DateTime @default(now())

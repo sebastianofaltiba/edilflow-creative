@@ -17,16 +17,39 @@ import {
   updateVideoWithAnalysis,
 } from "../services/GeminiService.js";
 import { detectActorCandidates, ActorCandidate } from "../services/FaceRecognitionService.js";
-import crypto from "crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "../prisma.js";
 
 const router = Router();
 
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 500 * 1024 * 1024 }, // 500 MB max
+});
 
 const VideoUploadSchema = z.object({
   name: z.string().min(1, "Video name is required"),
+});
+
+const VideoConfirmSchema = z.object({
+  name: z.string().min(1).optional(),
+  description: z.string().nullable().optional(),
+  spokenCopy: z.string().nullable().optional(),
+  hook: z.string().nullable().optional(),
+  body: z.string().nullable().optional(),
+  cta: z.string().nullable().optional(),
+  uspLabel: z.string().min(1, "USP is required"),
+  seasonality: z.array(z.string()).default([]),
+  actors: z.array(z.object({
+    actorId: z.string().optional(),
+    name: z.string().optional(),
+    gender: z.string().nullable().optional(),
+    region: z.string().nullable().optional(),
+    confidence: z.number().optional(),
+    embedding: z.array(z.number()).optional(),
+    photoStorageUrl: z.string().optional(),
+    photoIsTempDraft: z.boolean().optional(),
+  })).default([]),
 });
 
 // POST /api/videos/upload
@@ -50,9 +73,18 @@ router.post(
 
       // Optional pre-selection from user
       const preSelectedUsp: string | undefined = req.body.uspLabel || undefined;
-      const preSelectedActorIds: string[] = req.body.actorIds
-        ? JSON.parse(req.body.actorIds)
-        : [];
+      let preSelectedActorIds: string[] = [];
+      if (req.body.actorIds) {
+        try {
+          const parsed = JSON.parse(req.body.actorIds);
+          if (Array.isArray(parsed) && parsed.every((id: unknown) => typeof id === "string")) {
+            preSelectedActorIds = parsed;
+          }
+        } catch {
+          res.status(400).json({ error: "actorIds must be a valid JSON array of strings" });
+          return;
+        }
+      }
 
       const fileBuffer = req.file.buffer;
       const fingerprint = createFingerprint(fileBuffer);
@@ -179,7 +211,13 @@ router.get("/analysis-status/:id", async (req: Request, res: Response) => {
 router.post("/:id/confirm", async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { name, description, spokenCopy, hook, body, cta, uspLabel, seasonality, actors } = req.body;
+
+    const validation = VideoConfirmSchema.safeParse(req.body);
+    if (!validation.success) {
+      res.status(400).json({ errors: validation.error.flatten() });
+      return;
+    }
+    const { name, description, spokenCopy, hook, body, cta, uspLabel, seasonality, actors } = validation.data;
 
     const video = await prisma.video.findUnique({ where: { id } });
     if (!video) {

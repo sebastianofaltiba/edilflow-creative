@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, CopyObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import prisma from "../prisma.js";
 import crypto from "crypto";
@@ -124,7 +124,6 @@ async function uploadActorPhotoDraft(
  * "Promuove" un draft photo a actor photo: copia da drafts/ a actors/, restituisce nuova key.
  */
 async function promoteDraftToActorPhoto(draftKey: string, actorName: string): Promise<string> {
-  const { CopyObjectCommand, DeleteObjectCommand: DelCmd } = await import("@aws-sdk/client-s3");
   const ext = draftKey.split(".").pop() || "jpg";
   const newKey = `actors/${Date.now()}-${actorName.replace(/\s+/g, "_")}.${ext}`;
   await s3Client.send(new CopyObjectCommand({
@@ -132,18 +131,16 @@ async function promoteDraftToActorPhoto(draftKey: string, actorName: string): Pr
     CopySource: `${BUCKET}/${draftKey}`,
     Key: newKey,
   }));
-  await s3Client.send(new DelCmd({ Bucket: BUCKET, Key: draftKey }));
+  await s3Client.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: draftKey }));
   return newKey;
 }
 
 async function deleteFile(key: string): Promise<void> {
-  const { DeleteObjectCommand: DelCmd } = await import("@aws-sdk/client-s3");
-  try { await s3Client.send(new DelCmd({ Bucket: BUCKET, Key: key })); } catch { /* ignore */ }
+  try { await s3Client.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key })); } catch { /* ignore */ }
 }
 
 async function getFileAsBase64(storageUrl: string): Promise<{ data: string; mimeType: string }> {
-  const { GetObjectCommand: GetCmd } = await import("@aws-sdk/client-s3");
-  const command = new GetCmd({ Bucket: BUCKET, Key: storageUrl });
+  const command = new GetObjectCommand({ Bucket: BUCKET, Key: storageUrl });
   const response = await s3Client.send(command);
   const chunks: Buffer[] = [];
   for await (const chunk of response.Body as AsyncIterable<Uint8Array>) {

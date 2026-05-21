@@ -5,7 +5,10 @@ import { computeEmbeddingFromBuffer } from "../services/FaceRecognitionService.j
 import prisma from "../prisma.js";
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB max per foto attore
+});
 
 // GET /api/actors
 router.get("/", async (req: Request, res: Response) => {

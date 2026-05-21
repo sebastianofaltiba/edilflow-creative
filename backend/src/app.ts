@@ -7,8 +7,11 @@ import uspRoutes from "./routes/usp.js";
 const app = express();
 
 // Middleware
-app.use(cors());
-app.use(express.json());
+app.use(cors({
+  origin: process.env.CORS_ORIGIN || "http://localhost:3000",
+  methods: ["GET", "POST", "PUT", "DELETE"],
+}));
+app.use(express.json({ limit: "2mb" }));
 
 // Routes
 app.use("/api/videos", videoRoutes);

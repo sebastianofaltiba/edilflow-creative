@@ -1041,13 +1041,23 @@
             <h2 class="text-lg font-semibold text-gray-900">Collega account pubblicitario</h2>
             <p class="text-sm text-gray-500 mt-1">Seleziona l'account pubblicitario Facebook da associare a questo cliente.</p>
         </div>
-        <div class="p-6">
+        <div class="px-6 pt-4">
+            <div class="relative">
+                <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/>
+                </svg>
+                <input type="text" id="meta-search-input" placeholder="Cerca per nome account…" oninput="filterMetaAccounts()"
+                    class="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+        </div>
+        <div class="px-6 py-4">
             <div id="meta-selector-content">
                 <p class="text-gray-400 text-sm text-center py-8">Caricamento account pubblicitari…</p>
             </div>
             <div id="error-meta-selector" class="error-banner"></div>
         </div>
-        <div class="px-6 py-4 border-t border-gray-200 flex justify-end">
+        <div class="px-6 py-4 border-t border-gray-200 flex items-center justify-between">
+            <p id="meta-selector-count" class="text-xs text-gray-500"></p>
             <button type="button" onclick="closeModal('modal-meta-selector-overlay')"
                 class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Chiudi</button>
         </div>
@@ -3180,39 +3190,71 @@ async function deleteClienteFromDetail() {
 }
 
 // ---- Selettore Account pubblicitario Facebook ----
+let metaAccountsCache = [];      // tutti gli account caricati
+let metaCurrentSelectedId = '';  // id attualmente collegato al cliente (per highlight)
+
 async function openMetaSelector() {
     openModal('modal-meta-selector-overlay');
     const content = document.getElementById('meta-selector-content');
+    const searchInput = document.getElementById('meta-search-input');
     clearError('error-meta-selector');
+    searchInput.value = '';
     content.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Caricamento account pubblicitari…</p>';
+    document.getElementById('meta-selector-count').textContent = '';
 
-    // id attualmente selezionato (per evidenziare in lista)
     const current = clientiList.find(x => x.id === editingClienteId);
-    const currentId = current?.metaAdAccountId || '';
+    metaCurrentSelectedId = current?.metaAdAccountId || '';
 
-    let accounts;
     try {
         const resp = await fetch(API_BASE + '/meta/adaccounts');
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
             throw new Error(err.error || 'Errore ' + resp.status);
         }
-        accounts = await resp.json();
+        metaAccountsCache = await resp.json();
     } catch(e) {
         closeModal('modal-meta-selector-overlay');
         alert('Errore Facebook API: ' + e.message);
         return;
     }
 
-    if (!accounts.length) {
+    if (!metaAccountsCache.length) {
         content.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Nessun account pubblicitario disponibile.</p>';
+        return;
+    }
+
+    renderMetaAccountList(metaAccountsCache);
+    // Focus sulla ricerca per partire subito a digitare
+    setTimeout(() => searchInput.focus(), 50);
+}
+
+function filterMetaAccounts() {
+    const q = (document.getElementById('meta-search-input').value || '').toLowerCase().trim();
+    if (!q) { renderMetaAccountList(metaAccountsCache); return; }
+    const filtered = metaAccountsCache.filter(a => {
+        const name = (a.name || '').toLowerCase();
+        const biz  = (a.business?.name || '').toLowerCase();
+        const id   = (a.id || '').toLowerCase();
+        return name.includes(q) || biz.includes(q) || id.includes(q);
+    });
+    renderMetaAccountList(filtered);
+}
+
+function renderMetaAccountList(accounts) {
+    const content = document.getElementById('meta-selector-content');
+    const countEl = document.getElementById('meta-selector-count');
+    const total   = metaAccountsCache.length;
+
+    if (!accounts.length) {
+        content.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Nessun account corrisponde alla ricerca.</p>';
+        countEl.textContent = `0 di ${total} account`;
         return;
     }
 
     content.innerHTML = `
         <div class="divide-y divide-gray-100 max-h-96 overflow-y-auto -mx-2">
             ${accounts.map(a => {
-                const isCurrent = a.id === currentId;
+                const isCurrent = a.id === metaCurrentSelectedId;
                 return `
                 <div class="px-4 py-3 hover:bg-gray-50 cursor-pointer flex items-center justify-between rounded ${isCurrent ? 'bg-blue-50' : ''}"
                      onclick="selectMetaAdAccount('${escHtml(a.id)}','${escHtml(a.name).replace(/'/g,'&#39;')}')">
@@ -3224,6 +3266,10 @@ async function openMetaSelector() {
                 </div>`;
             }).join('')}
         </div>`;
+
+    countEl.textContent = accounts.length === total
+        ? `${total} account`
+        : `${accounts.length} di ${total} account`;
 }
 
 async function selectMetaAdAccount(id, name) {

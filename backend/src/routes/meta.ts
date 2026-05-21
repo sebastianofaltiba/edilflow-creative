@@ -25,7 +25,7 @@ router.get("/adaccounts", async (_req: Request, res: Response): Promise<void> =>
 
   try {
     const fields = "id,name,account_status,business{id,name},currency,timezone_name";
-    const url = `https://graph.facebook.com/${GRAPH_VERSION}/me/adaccounts?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`;
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/me/adaccounts?fields=${encodeURIComponent(fields)}&limit=110&access_token=${encodeURIComponent(token)}`;
 
     const fbRes = await fetch(url);
     const json: any = await fbRes.json();
@@ -36,7 +36,13 @@ router.get("/adaccounts", async (_req: Request, res: Response): Promise<void> =>
       return;
     }
 
-    res.json(json.data || []);
+    // Ordine alfabetico per nome (case-insensitive, locale italiano)
+    const accounts: any[] = json.data || [];
+    accounts.sort((a, b) =>
+      (a.name || "").localeCompare(b.name || "", "it", { sensitivity: "base" })
+    );
+
+    res.json(accounts);
   } catch (e) {
     console.error("Meta adaccounts error:", e);
     res.status(500).json({ error: "Errore nella chiamata a Facebook Graph API" });

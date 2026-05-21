@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 
 const router = Router();
 
-const GRAPH_VERSION = "v21.0";
+const GRAPH_VERSION = "v25.0";
 
 /**
  * GET /api/meta/adaccounts

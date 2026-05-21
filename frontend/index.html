@@ -1005,14 +1005,14 @@
                 <input type="text" id="edit-cliente-indirizzo" class="content-input" placeholder="Es. Via Roma 1, Milano">
             </div>
 
-            <!-- BUSINESS MANAGER FACEBOOK -->
+            <!-- ACCOUNT PUBBLICITARIO FACEBOOK -->
             <div class="content-section">
-                <div class="content-label">Business Manager Facebook</div>
+                <div class="content-label">Account pubblicitario Facebook</div>
                 <div id="cliente-meta-status" class="mt-2"></div>
                 <div class="mt-3">
                     <button onclick="openMetaSelector()" id="btn-meta-connect" class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-medium hover:bg-blue-100 transition flex items-center gap-2">
                         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
-                        <span id="btn-meta-connect-label">Collega Business Manager</span>
+                        <span id="btn-meta-connect-label">Collega account pubblicitario</span>
                     </button>
                 </div>
             </div>
@@ -1038,12 +1038,12 @@
 <div id="modal-meta-selector-overlay" class="modal-overlay">
     <div class="modal-box w-full max-w-2xl mx-4">
         <div class="p-6 border-b border-gray-200">
-            <h2 class="text-lg font-semibold text-gray-900">Collega Business Manager Facebook</h2>
-            <p class="text-sm text-gray-500 mt-1">Seleziona l'Ad Account da associare a questo cliente.</p>
+            <h2 class="text-lg font-semibold text-gray-900">Collega account pubblicitario</h2>
+            <p class="text-sm text-gray-500 mt-1">Seleziona l'account pubblicitario Facebook da associare a questo cliente.</p>
         </div>
         <div class="p-6">
             <div id="meta-selector-content">
-                <p class="text-gray-400 text-sm text-center py-8">Caricamento ad account…</p>
+                <p class="text-gray-400 text-sm text-center py-8">Caricamento account pubblicitari…</p>
             </div>
             <div id="error-meta-selector" class="error-banner"></div>
         </div>
@@ -3113,15 +3113,18 @@ function renderMetaStatus(c) {
     const statusEl = document.getElementById('cliente-meta-status');
     const btnLabel = document.getElementById('btn-meta-connect-label');
     if (c.metaAdAccountId) {
+        const display = c.metaAdAccountName
+            ? `${escHtml(c.metaAdAccountName)} <span class="text-xs text-green-700/70">(${escHtml(c.metaAdAccountId)})</span>`
+            : escHtml(c.metaAdAccountId);
         statusEl.innerHTML = `
             <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-green-50 border border-green-200 rounded-lg text-sm text-green-800">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                Collegato: <span class="font-medium">${escHtml(c.metaAdAccountName || c.metaAdAccountId)}</span>
+                Collegato: <span class="font-medium">${display}</span>
             </div>`;
-        btnLabel.textContent = 'Cambia Ad Account';
+        btnLabel.textContent = 'Cambia account pubblicitario';
     } else {
-        statusEl.innerHTML = `<p class="text-sm text-gray-500">Nessun Business Manager collegato.</p>`;
-        btnLabel.textContent = 'Collega Business Manager';
+        statusEl.innerHTML = `<p class="text-sm text-gray-500">Nessun account pubblicitario collegato.</p>`;
+        btnLabel.textContent = 'Collega account pubblicitario';
     }
 }
 
@@ -3176,44 +3179,51 @@ async function deleteClienteFromDetail() {
     }
 }
 
-// ---- Selettore Ad Account Facebook (placeholder per ora) ----
+// ---- Selettore Account pubblicitario Facebook ----
 async function openMetaSelector() {
     openModal('modal-meta-selector-overlay');
     const content = document.getElementById('meta-selector-content');
     clearError('error-meta-selector');
-    content.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Caricamento ad account…</p>';
+    content.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Caricamento account pubblicitari…</p>';
 
+    // id attualmente selezionato (per evidenziare in lista)
+    const current = clientiList.find(x => x.id === editingClienteId);
+    const currentId = current?.metaAdAccountId || '';
+
+    let accounts;
     try {
         const resp = await fetch(API_BASE + '/meta/adaccounts');
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
             throw new Error(err.error || 'Errore ' + resp.status);
         }
-        const accounts = await resp.json();
-        if (!accounts.length) {
-            content.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Nessun ad account trovato sul tuo Business Manager.</p>';
-            return;
-        }
-        content.innerHTML = `
-            <div class="divide-y divide-gray-100 max-h-96 overflow-y-auto -mx-2">
-                ${accounts.map(a => `
-                <div class="px-4 py-3 hover:bg-gray-50 cursor-pointer flex items-center justify-between rounded"
+        accounts = await resp.json();
+    } catch(e) {
+        closeModal('modal-meta-selector-overlay');
+        alert('Errore Facebook API: ' + e.message);
+        return;
+    }
+
+    if (!accounts.length) {
+        content.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Nessun account pubblicitario disponibile.</p>';
+        return;
+    }
+
+    content.innerHTML = `
+        <div class="divide-y divide-gray-100 max-h-96 overflow-y-auto -mx-2">
+            ${accounts.map(a => {
+                const isCurrent = a.id === currentId;
+                return `
+                <div class="px-4 py-3 hover:bg-gray-50 cursor-pointer flex items-center justify-between rounded ${isCurrent ? 'bg-blue-50' : ''}"
                      onclick="selectMetaAdAccount('${escHtml(a.id)}','${escHtml(a.name).replace(/'/g,'&#39;')}')">
                     <div class="min-w-0 flex-1">
-                        <p class="text-sm font-medium text-gray-900 truncate">${escHtml(a.name)}</p>
-                        <p class="text-xs text-gray-500 truncate">${escHtml(a.id)} · ${escHtml(a.currency||'')} · ${a.business ? escHtml(a.business.name) : 'No business'}</p>
+                        <p class="text-sm font-medium text-gray-900 truncate">${escHtml(a.name)}${isCurrent ? ' <span class="text-xs text-blue-600 font-normal">(selezionato)</span>' : ''}</p>
+                        <p class="text-xs text-gray-500 truncate">${escHtml(a.id)} · ${escHtml(a.currency||'')} · ${a.business ? escHtml(a.business.name) : '— nessun business —'}</p>
                     </div>
                     <span class="text-xs px-2 py-0.5 rounded-full ${a.account_status===1 ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}">${a.account_status===1 ? 'Attivo' : 'Inattivo'}</span>
-                </div>`).join('')}
-            </div>`;
-    } catch(e) {
-        content.innerHTML = `
-            <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-900">
-                <p class="font-medium mb-1">Integrazione Facebook non ancora configurata</p>
-                <p class="text-xs">${escHtml(e.message)}</p>
-                <p class="text-xs mt-2">Quando l'API sarà collegata, qui apparirà la lista degli ad account dal tuo Business Manager.</p>
-            </div>`;
-    }
+                </div>`;
+            }).join('')}
+        </div>`;
 }
 
 async function selectMetaAdAccount(id, name) {
@@ -3224,13 +3234,17 @@ async function selectMetaAdAccount(id, name) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ metaAdAccountId: id, metaAdAccountName: name }),
         });
-        if (!resp.ok) throw new Error('Errore ' + resp.status);
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            throw new Error(err.error || 'Errore ' + resp.status);
+        }
         closeModal('modal-meta-selector-overlay');
         await loadClienti();
         const updated = clientiList.find(x => x.id === editingClienteId);
         if (updated) renderMetaStatus(updated);
     } catch(e) {
-        showError('error-meta-selector', e.message);
+        closeModal('modal-meta-selector-overlay');
+        alert('Errore salvataggio: ' + e.message);
     }
 }
 

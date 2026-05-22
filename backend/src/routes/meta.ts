@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import prisma from "../prisma.js";
-import { createFingerprint, uploadToMinio, createVideo } from "../services/VideoService.js";
+import { createFingerprint, uploadToMinio, createVideo, getPresignedUrl } from "../services/VideoService.js";
+import { findDuplicateVideo, computeAllSignatures } from "../services/VideoDeduplicationService.js";
 import { triggerAnalysis } from "./videos.js";
 
 const router = Router();
@@ -460,14 +461,16 @@ async function downloadVideoBuffer(url: string): Promise<Buffer> {
 
 /**
  * POST /api/meta/campaign-link/:fbCampaignId/link-by-fb-video
- * Body: { fbVideoId, principalFbAdId }
+ * Body: { fbVideoId, principalFbAdId, skipDedup?, forceImport? }
  *
- * Sincronizza la campagna con un Video di libreria. 3 strategie progressive:
- *   1) metaFbVideoId match  -> usa il video gia' importato in passato (istantaneo)
- *   2) fingerprint match    -> stesso file gia' uploadato manualmente (1-15s download)
- *   3) import nuovo da FB   -> scarica MP4, salva su MinIO, crea Video,
- *                              lancia analisi Gemini in background
- * In ogni caso aggiorna MetaCampaignLink a status=linked.
+ * Sincronizza la campagna con un Video di libreria. Pipeline:
+ *   0) match istantaneo per Video.metaFbVideoId (video gia' importato in passato)
+ *   1) scarica MP4 da /advideos
+ *   2) deduplicazione 3-layer (fingerprint -> audio -> face):
+ *      - confidence ALTA (>= 0.85): linka automaticamente
+ *      - confidence MEDIA (0.60 - 0.85): risponde 409 con suggerimento per chiedere conferma all'utente
+ *      - confidence BASSA / no match: import nuovo + Gemini in background
+ *   3) skipDedup=true: salta tutta la deduplicazione (es. utente ha gia' rifiutato il suggerimento)
  */
 router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request, res: Response): Promise<void> => {
   const { fbCampaignId } = req.params;
@@ -475,7 +478,7 @@ router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request
     res.status(400).json({ error: "fbCampaignId non valido" });
     return;
   }
-  const { fbVideoId, principalFbAdId } = req.body || {};
+  const { fbVideoId, principalFbAdId, skipDedup } = req.body || {};
   if (!fbVideoId || !principalFbAdId) {
     res.status(400).json({ error: "fbVideoId e principalFbAdId richiesti" });
     return;
@@ -491,18 +494,18 @@ router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request
       return;
     }
 
+    // STEP 0: match istantaneo per metaFbVideoId
     let video = await prisma.video.findUnique({ where: { metaFbVideoId: String(fbVideoId) } });
-    let matchSource: "metaFbVideoId" | "fingerprint" | "import" = "metaFbVideoId";
+    let matchSource: "metaFbVideoId" | "fingerprint" | "audioFingerprint" | "faceSignature" | "import" = "metaFbVideoId";
 
-    // Strategia 2/3: serve scaricare il video. Recuperiamo source da /advideos.
     if (!video) {
+      // STEP 1: serve scaricare MP4 per fare deduplica robusta o import
       const token = process.env.META_ACCESS_TOKEN;
       const adAccountId = link.client.metaAdAccountId;
       if (!token || !adAccountId) {
         res.status(503).json({ error: "Configurazione Facebook mancante (token o ad account)" });
         return;
       }
-
       const advideosMap = await getAdvideosMap(adAccountId, token);
       const info = advideosMap.get(String(fbVideoId));
       const sourceUrl = info?.source || null;
@@ -512,48 +515,60 @@ router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request
         });
         return;
       }
-
-      // Download MP4 (~secondi a seconda della dimensione)
       let buf: Buffer;
-      try {
-        buf = await downloadVideoBuffer(sourceUrl);
-      } catch (e) {
+      try { buf = await downloadVideoBuffer(sourceUrl); }
+      catch (e) {
         res.status(502).json({ error: `Download da Facebook fallito: ${e instanceof Error ? e.message : "errore"}` });
         return;
       }
 
-      // Strategia 2: fingerprint match (cattura upload manuali dello stesso file)
-      const fingerprint = createFingerprint(buf);
-      const existingByFingerprint = await prisma.video.findUnique({ where: { fingerprint } });
-      if (existingByFingerprint) {
-        // Aggiorna metaFbVideoId per matches futuri istantanei (solo se non gia' settato)
-        if (!existingByFingerprint.metaFbVideoId) {
-          await prisma.video.update({
-            where: { id: existingByFingerprint.id },
-            data: { metaFbVideoId: String(fbVideoId) },
+      const byteFingerprint = createFingerprint(buf);
+
+      // STEP 2: deduplicazione (saltabile). REGOLA: qualsiasi match -> chiedi sempre
+      // conferma all'utente con un modal di confronto video lato-a-lato. Niente auto-link.
+      if (!skipDedup) {
+        const dup = await findDuplicateVideo(byteFingerprint, buf);
+        if (dup) {
+          const suggested = await prisma.video.findUnique({ where: { id: dup.videoId } });
+          let suggestedVideoUrl: string | null = null;
+          if (suggested) {
+            try { suggestedVideoUrl = await getPresignedUrl(suggested.storageUrl); } catch (_) {}
+          }
+          res.status(409).json({
+            needsConfirmation: true,
+            suggestedVideoId: dup.videoId,
+            suggestedVideoName: dup.videoName,
+            suggestedVideoUrl,                // presigned URL libreria (per player nel modal)
+            fbVideoSourceUrl: sourceUrl,      // FB CDN URL (per player nel modal)
+            source: dup.source,
+            confidence: dup.confidence,
+            message: `Sembra duplicato di "${dup.videoName}".`,
           });
+          return;
         }
-        video = existingByFingerprint;
-        matchSource = "fingerprint";
-      } else {
-        // Strategia 3: import nuovo. Nome default = nome dell'ad principale.
+      }
+
+      // STEP 3: import nuovo (se nessun match O skipDedup=true)
+      if (!video) {
         const principalAdRecord = await prisma.metaAdLink.findUnique({
           where: { fbAdId: String(principalFbAdId) },
         });
         const defaultName = principalAdRecord?.fbAdName || `FB Ad ${principalFbAdId}`;
-
         const storageUrl = await uploadToMinio(`${defaultName}.mp4`, buf);
-        const newVideo = await createVideo({
-          name: defaultName,
-          fingerprint,
-          storageUrl,
-        });
-        // Setta metaFbVideoId per evitare re-import futuri
+        const sigs = await computeAllSignatures(buf);
+        const newVideo = await createVideo({ name: defaultName, fingerprint: byteFingerprint, storageUrl });
         video = await prisma.video.update({
           where: { id: newVideo.id },
-          data: { metaFbVideoId: String(fbVideoId) },
+          data: {
+            metaFbVideoId: String(fbVideoId),
+            audioFingerprint: sigs.audioFingerprint,
+            audioFingerprintTail: sigs.audioFingerprintTail,
+            faceSignature: sigs.faceSignature,
+            faceSignatures: sigs.faceSignatures.length > 0 ? sigs.faceSignatures : undefined,
+            faceCount: sigs.faceCount,
+            ...(sigs.durationSec > 0 ? { duration: sigs.durationSec } : {}),
+          },
         });
-        // Trigger analisi Gemini in background (fire-and-forget)
         triggerAnalysis(video.id, storageUrl).catch(err => {
           console.error(`Gemini analysis trigger failed for ${video!.id}:`, err);
         });
@@ -565,7 +580,7 @@ router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request
       where: { fbCampaignId },
       data: {
         status: "linked",
-        videoId: video.id,
+        videoId: video!.id,
         principalFbAdId: String(principalFbAdId),
         decidedAt: new Date(),
       },
@@ -575,13 +590,65 @@ router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request
       fbCampaignId: updated.fbCampaignId,
       status: updated.status,
       videoId: updated.videoId,
-      videoName: video.name,
+      videoName: video!.name,
       principalFbAdId: updated.principalFbAdId,
-      matchSource,                      // "metaFbVideoId" | "fingerprint" | "import"
+      matchSource,
       isNewImport: matchSource === "import",
     });
   } catch (e) {
     console.error("Link campaign error:", e);
+    res.status(500).json({ error: "Errore sincronizzazione campagna" });
+  }
+});
+
+/**
+ * POST /api/meta/campaign-link/:fbCampaignId/link-with-video
+ * Body: { videoId, principalFbAdId, fbVideoId? }
+ * Linka la campagna direttamente a un Video gia' esistente (es. dopo conferma
+ * utente sul dialog "sembra duplicato"). Aggiorna anche metaFbVideoId del Video
+ * cosi' i sync futuri saranno istantanei.
+ */
+router.post("/campaign-link/:fbCampaignId/link-with-video", async (req: Request, res: Response): Promise<void> => {
+  const { fbCampaignId } = req.params;
+  const { videoId, principalFbAdId, fbVideoId } = req.body || {};
+  if (!/^\d+$/.test(fbCampaignId)) {
+    res.status(400).json({ error: "fbCampaignId non valido" });
+    return;
+  }
+  if (!videoId || !principalFbAdId) {
+    res.status(400).json({ error: "videoId e principalFbAdId richiesti" });
+    return;
+  }
+  try {
+    const video = await prisma.video.findUnique({ where: { id: String(videoId) } });
+    if (!video) { res.status(404).json({ error: "Video non trovato in libreria" }); return; }
+    const link = await prisma.metaCampaignLink.findUnique({ where: { fbCampaignId } });
+    if (!link) { res.status(404).json({ error: "Campagna non sincronizzata col DB" }); return; }
+
+    // Aggiorna metaFbVideoId del video per match futuri istantanei (se non gia' settato e fbVideoId fornito)
+    if (fbVideoId && !video.metaFbVideoId) {
+      await prisma.video.update({ where: { id: video.id }, data: { metaFbVideoId: String(fbVideoId) } });
+    }
+    const updated = await prisma.metaCampaignLink.update({
+      where: { fbCampaignId },
+      data: {
+        status: "linked",
+        videoId: video.id,
+        principalFbAdId: String(principalFbAdId),
+        decidedAt: new Date(),
+      },
+    });
+    res.json({
+      fbCampaignId: updated.fbCampaignId,
+      status: updated.status,
+      videoId: updated.videoId,
+      videoName: video.name,
+      principalFbAdId: updated.principalFbAdId,
+      matchSource: "manualConfirm",
+      isNewImport: false,
+    });
+  } catch (e) {
+    console.error("Link with video error:", e);
     res.status(500).json({ error: "Errore sincronizzazione campagna" });
   }
 });

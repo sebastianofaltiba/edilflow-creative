@@ -305,6 +305,96 @@ async function cropFaceFromFrame(det: FaceDetection): Promise<Buffer> {
 }
 
 /**
+ * Versione "pure" della pipeline face recognition: estrae solo i CENTROIDI
+ * dei cluster facciali (no upload, no DB match). Usata per la deduplicazione
+ * video: due video con stessi attori e stesso numero di persone sono molto
+ * probabilmente la stessa creative (anche con bytes diversi).
+ *
+ * Restituisce centroidi ordinati per numero di frame (cluster piu' rappresentato
+ * per primo) e il count totale di cluster validi.
+ */
+export async function computeVideoFaceCentroids(
+  videoBuffer: Buffer
+): Promise<{ centroids: number[][]; count: number; durationSec: number }> {
+  await ensureModelsLoaded();
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "face-sig-"));
+  try {
+    const videoPath = path.join(tmpDir, "video.mp4");
+    fs.writeFileSync(videoPath, videoBuffer);
+
+    // Estrai frame
+    const framesDir = path.join(tmpDir, "frames");
+    fs.mkdirSync(framesDir);
+    await runFfmpeg([
+      "-i", videoPath,
+      "-vf", `fps=${FRAMES_PER_SECOND}`,
+      "-q:v", "2",
+      path.join(framesDir, "frame-%04d.jpg"),
+    ]);
+    const frames = fs.readdirSync(framesDir).filter((f) => f.endsWith(".jpg")).sort();
+    const durationSec = frames.length / FRAMES_PER_SECOND;
+
+    // Detect + embed
+    const detections: { descriptor: Float32Array; frameIdx: number }[] = [];
+    for (let i = 0; i < frames.length; i++) {
+      const framePath = path.join(framesDir, frames[i]);
+      const frameBuffer = fs.readFileSync(framePath);
+      const tensor = tf.node.decodeImage(frameBuffer, 3) as tf.Tensor3D;
+      try {
+        const results = await faceapi
+          .detectAllFaces(tensor as any)
+          .withFaceLandmarks()
+          .withFaceDescriptors();
+        for (const r of results) detections.push({ descriptor: r.descriptor, frameIdx: i });
+      } finally {
+        tensor.dispose();
+      }
+    }
+
+    // Clustering greedy (stesso algoritmo di detectActorCandidates)
+    interface SimpleCluster { centroid: Float32Array; members: Float32Array[]; }
+    const clusters: SimpleCluster[] = [];
+    for (const det of detections) {
+      let best: { c: SimpleCluster; d: number } | null = null;
+      for (const c of clusters) {
+        const d = euclidean(det.descriptor, c.centroid);
+        if (d < FACE_MATCH_THRESHOLD && (!best || d < best.d)) best = { c, d };
+      }
+      if (best) {
+        best.c.members.push(det.descriptor);
+        best.c.centroid = meanVec(best.c.members);
+      } else {
+        clusters.push({ centroid: det.descriptor, members: [det.descriptor] });
+      }
+    }
+
+    // Filtro comparse brevi (stessa soglia)
+    const totalFrames = Math.max(frames.length, 1);
+    const minByPercent = Math.ceil(totalFrames * MIN_CLUSTER_PRESENCE);
+    const minPresence = Math.max(MIN_CLUSTER_FRAMES, minByPercent);
+    const validClusters = clusters
+      .filter((c) => c.members.length >= minPresence)
+      .sort((a, b) => b.members.length - a.members.length); // dominante per primo
+
+    return {
+      centroids: validClusters.map((c) => Array.from(c.centroid)),
+      count: validClusters.length,
+      durationSec,
+    };
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Distanza euclidea esposta per il matching nella deduplicazione.
+ */
+export function euclideanDistance(a: number[], b: number[]): number {
+  return euclidean(a, b);
+}
+
+/**
  * Calcola embedding di una singola foto (per uso quando l'utente carica
  * manualmente la foto di un attore).
  */

@@ -1120,6 +1120,59 @@
 
 
 <!-- ============================================================ -->
+<!-- MODAL: Conferma deduplicazione video (confronto lato a lato) -->
+<!-- ============================================================ -->
+<div id="modal-dedup-overlay" class="modal-overlay" onclick="if(event.target===this) cancelDedupModal()">
+    <div class="modal-box w-full max-w-5xl mx-4" onclick="event.stopPropagation()" style="display:flex; flex-direction:column; max-height:94vh;">
+        <div class="p-4 border-b border-gray-200">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-semibold text-gray-900">Possibile duplicato trovato</h2>
+                <button onclick="cancelDedupModal()" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+            </div>
+            <p class="text-sm text-gray-500 mt-1" id="modal-dedup-subtitle"></p>
+        </div>
+        <div class="p-4 grid grid-cols-2 gap-4 overflow-y-auto">
+            <!-- COLONNA SINISTRA: video FB nuovo -->
+            <div class="flex flex-col">
+                <div class="flex items-center justify-between mb-2">
+                    <p class="text-sm font-semibold text-gray-900">📥 Video da Facebook</p>
+                    <span class="text-xs text-gray-500">(quello che vuoi sincronizzare)</span>
+                </div>
+                <div class="bg-black rounded overflow-hidden" style="aspect-ratio: 9/16; max-height: 60vh;">
+                    <video id="modal-dedup-fb-player" controls playsinline class="w-full h-full"></video>
+                </div>
+            </div>
+            <!-- COLONNA DESTRA: video libreria suggerito -->
+            <div class="flex flex-col">
+                <div class="flex items-center justify-between mb-2">
+                    <p class="text-sm font-semibold text-gray-900">📚 Video in libreria</p>
+                    <span class="text-xs text-gray-500" id="modal-dedup-library-name"></span>
+                </div>
+                <div class="bg-black rounded overflow-hidden" style="aspect-ratio: 9/16; max-height: 60vh;">
+                    <video id="modal-dedup-library-player" controls playsinline class="w-full h-full"></video>
+                </div>
+            </div>
+        </div>
+        <div class="px-4 py-3 border-t border-gray-200 bg-gray-50 flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
+            <p class="text-xs text-gray-600">
+                Guarda i 2 video e decidi: <strong>sono la stessa creative?</strong>
+            </p>
+            <div class="flex gap-2">
+                <button onclick="dedupModalReject()" id="btn-dedup-reject"
+                    class="px-4 py-2 text-sm font-medium border border-gray-300 text-gray-700 rounded hover:bg-white">
+                    ✗ Sono diversi · Importa nuovo
+                </button>
+                <button onclick="dedupModalAccept()" id="btn-dedup-accept"
+                    class="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded hover:bg-blue-700">
+                    ✓ Sono lo stesso · Linka
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
 <!-- OVERLAY: Foto ingrandita                                     -->
 <!-- ============================================================ -->
 <div id="photo-expand-overlay" class="photo-expand-overlay" onclick="closePhotoExpand()">
@@ -3567,14 +3620,15 @@ async function setCampaignDecision(fbCampaignId, newStatus) {
     }
 }
 
-// Sceglie un ad come "principale" della campagna. Step 4 finale:
-// il backend tenta in cascata 3 strategie (metaFbVideoId match → fingerprint match →
-// import vero da FB con Gemini analysis). La risposta include matchSource per
-// dare un feedback utente accurato.
+// Sceglie un ad come "principale" della campagna. Pipeline backend:
+// metaFbVideoId match → download MP4 → dedup 3-layer (fingerprint/audio/face)
+//   ├ confidence ALTA → linka auto
+//   ├ confidence MEDIA → 409 con suggerimento → dialog "linka a questo, o nuovo?"
+//   └ no match → import nuovo + Gemini in background
 async function setPrincipalAd(fbCampaignId, fbVideoId, fbAdId) {
     if (!fbCampaignId || !fbVideoId || !fbAdId) return;
 
-    // Loading state sul bottone cliccato (l'import può durare 10-20s)
+    // Loading state sul bottone cliccato (l'intera pipeline può durare 10-30s)
     const btn = event?.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null;
     let originalText = '';
     if (btn) {
@@ -3584,43 +3638,134 @@ async function setPrincipalAd(fbCampaignId, fbVideoId, fbAdId) {
     }
 
     try {
-        const resp = await fetch(`${API_BASE}/meta/campaign-link/${encodeURIComponent(fbCampaignId)}/link-by-fb-video`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ fbVideoId, principalFbAdId: fbAdId }),
-        });
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            alert(err.error || `Errore ${resp.status}`);
-            if (btn) { btn.disabled = false; btn.textContent = originalText; }
-            return;
-        }
-        const data = await resp.json();
-
-        // Aggiorna metaContext per re-render istantaneo
-        metaContext.campaignLibraryStatus      = 'linked';
-        metaContext.campaignPrincipalFbAdId    = data.principalFbAdId;
-        metaContext.campaignLibraryVideoName   = data.videoName;
-        renderCurrentMetaLevel();
-
-        // Feedback differenziato per i 3 esiti possibili
-        if (data.matchSource === 'metaFbVideoId') {
-            // silenzioso: video gia' importato in passato, match istantaneo
-        } else if (data.matchSource === 'fingerprint') {
-            alert(`✓ Sincronizzata.\nIl video era gia' nella libreria (uploadato manualmente):\n"${data.videoName}"`);
-        } else if (data.matchSource === 'import') {
-            alert(`✓ Sincronizzata.\nVideo importato da Facebook:\n"${data.videoName}"\n\nL'analisi Gemini e' partita in background — lo troverai in libreria fra qualche minuto.`);
-        }
-
-        // Refresh /clienti per pallini globali
-        try {
-            const r = await fetch(API_BASE + '/clienti');
-            if (r.ok) { clientiList = await r.json(); updateClientiNavDot(); }
-        } catch(_) {}
-    } catch(e) {
+        await doSyncCampaign(fbCampaignId, fbVideoId, fbAdId, /* skipDedup */ false);
+    } finally {
         if (btn) { btn.disabled = false; btn.textContent = originalText; }
-        alert('Errore sincronizzazione: ' + e.message);
     }
+}
+
+async function doSyncCampaign(fbCampaignId, fbVideoId, fbAdId, skipDedup) {
+    const resp = await fetch(`${API_BASE}/meta/campaign-link/${encodeURIComponent(fbCampaignId)}/link-by-fb-video`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fbVideoId, principalFbAdId: fbAdId, skipDedup }),
+    });
+
+    // 409 = match trovato, mostra modal di confronto e attendi decisione utente
+    if (resp.status === 409) {
+        const data = await resp.json();
+        const decision = await showDedupModal({
+            fbCampaignId, fbVideoId, fbAdId,
+            suggestedVideoId: data.suggestedVideoId,
+            suggestedVideoName: data.suggestedVideoName,
+            suggestedVideoUrl: data.suggestedVideoUrl,
+            fbVideoSourceUrl: data.fbVideoSourceUrl,
+            source: data.source,
+            confidence: data.confidence,
+        });
+        if (decision === 'accept') {
+            const r2 = await fetch(`${API_BASE}/meta/campaign-link/${encodeURIComponent(fbCampaignId)}/link-with-video`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ videoId: data.suggestedVideoId, principalFbAdId: fbAdId, fbVideoId }),
+            });
+            if (!r2.ok) {
+                const err = await r2.json().catch(() => ({}));
+                alert(err.error || `Errore ${r2.status}`);
+                return;
+            }
+            applySyncSuccess(await r2.json(), 'manualConfirm');
+        } else if (decision === 'reject') {
+            // Forza import nuovo
+            await doSyncCampaign(fbCampaignId, fbVideoId, fbAdId, /* skipDedup */ true);
+        }
+        // decision === 'cancel' -> niente
+        return;
+    }
+
+    if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        alert(err.error || `Errore ${resp.status}`);
+        return;
+    }
+    const data = await resp.json();
+    applySyncSuccess(data, data.matchSource);
+}
+
+// ---- Modal dedup: confronto video lato a lato per conferma manuale ----
+let _dedupModalResolve = null;
+
+function showDedupModal({ suggestedVideoName, suggestedVideoUrl, fbVideoSourceUrl, source, confidence }) {
+    const sourceLabel = ({
+        fingerprint:          'file identico al byte',
+        audioFingerprint:     'audio identico (dopo il primo intro)',
+        audioFingerprintTail: 'audio finale identico (CTA)',
+        faceSignature:        'stesso/i attore/i nel video',
+    }[source]) || source;
+    const pct = Math.round((confidence || 0) * 100);
+    document.getElementById('modal-dedup-subtitle').innerHTML =
+        `Riconosciuto per: <strong>${escHtml(sourceLabel)}</strong> · confidence ${pct}%`;
+    document.getElementById('modal-dedup-library-name').textContent = suggestedVideoName || '';
+
+    const fbPlayer  = document.getElementById('modal-dedup-fb-player');
+    const libPlayer = document.getElementById('modal-dedup-library-player');
+    fbPlayer.src  = fbVideoSourceUrl || '';
+    libPlayer.src = suggestedVideoUrl || '';
+    fbPlayer.load();
+    libPlayer.load();
+
+    openModal('modal-dedup-overlay');
+    return new Promise(resolve => { _dedupModalResolve = resolve; });
+}
+
+function _dedupModalClose() {
+    const fbPlayer  = document.getElementById('modal-dedup-fb-player');
+    const libPlayer = document.getElementById('modal-dedup-library-player');
+    try { fbPlayer.pause(); fbPlayer.removeAttribute('src'); fbPlayer.load(); } catch(e) {}
+    try { libPlayer.pause(); libPlayer.removeAttribute('src'); libPlayer.load(); } catch(e) {}
+    closeModal('modal-dedup-overlay');
+}
+
+function dedupModalAccept() {
+    _dedupModalClose();
+    if (_dedupModalResolve) { _dedupModalResolve('accept'); _dedupModalResolve = null; }
+}
+function dedupModalReject() {
+    _dedupModalClose();
+    if (_dedupModalResolve) { _dedupModalResolve('reject'); _dedupModalResolve = null; }
+}
+function cancelDedupModal() {
+    _dedupModalClose();
+    if (_dedupModalResolve) { _dedupModalResolve('cancel'); _dedupModalResolve = null; }
+}
+
+// Applica gli effetti UI di un sync riuscito (qualsiasi via)
+async function applySyncSuccess(data, matchSource) {
+    metaContext.campaignLibraryStatus      = 'linked';
+    metaContext.campaignPrincipalFbAdId    = data.principalFbAdId;
+    metaContext.campaignLibraryVideoName   = data.videoName;
+    renderCurrentMetaLevel();
+
+    // Feedback differenziato
+    if (matchSource === 'metaFbVideoId') {
+        // silenzioso
+    } else if (matchSource === 'fingerprint') {
+        alert(`✓ Sincronizzata.\nStesso file gia' in libreria:\n"${data.videoName}"`);
+    } else if (matchSource === 'audioFingerprint') {
+        alert(`✓ Sincronizzata.\nRiconosciuto come stesso audio del video:\n"${data.videoName}"`);
+    } else if (matchSource === 'faceSignature') {
+        alert(`✓ Sincronizzata.\nRiconosciuto come stesso/i attore/i del video:\n"${data.videoName}"`);
+    } else if (matchSource === 'manualConfirm') {
+        alert(`✓ Sincronizzata al video scelto:\n"${data.videoName}"`);
+    } else if (matchSource === 'import') {
+        alert(`✓ Sincronizzata.\nVideo importato da Facebook come nuovo:\n"${data.videoName}"\n\nL'analisi Gemini e' partita in background — lo troverai in libreria fra qualche minuto.`);
+    }
+
+    // Refresh /clienti per pallini globali
+    try {
+        const r = await fetch(API_BASE + '/clienti');
+        if (r.ok) { clientiList = await r.json(); updateClientiNavDot(); }
+    } catch(_) {}
 }
 
 // Wrapper sicuro: usa l'item da metaData (no problemi di escape con nomi/URL)

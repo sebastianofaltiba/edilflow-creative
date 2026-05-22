@@ -27,6 +27,12 @@ model Video {
   status          String   @default("analyzing") // analyzing | pending_review | completed | analysis_failed
   analysisData    Json?
   metaFbVideoId   String?  @unique   // ID FB del video se importato da Facebook (anti-duplicato re-import)
+  // Deduplicazione robusta a re-encoding / intro diversi:
+  audioFingerprint     String? @unique   // SHA-256 dell'audio dal sec 10 in poi (catch "stesso parlato/musica")
+  audioFingerprintTail String? @unique   // SHA-256 dell'audio degli ultimi 10 secondi (catch "stesso finale/CTA")
+  faceSignature   Float[]            // centroide del cluster facciale principale (128-dim)
+  faceSignatures  Json?              // tutti i centroidi (array di array) per match multi-persona
+  faceCount       Int      @default(0) // numero di persone distinte rilevate
   actors          VideoActor[]
   clients         VideoClient[]
   kpis            KPI[]

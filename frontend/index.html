@@ -3166,10 +3166,18 @@ async function saveClienteEdit() {
             throw new Error(err.error || 'Errore ' + resp.status);
         }
         await loadClienti();
-        backToClienti();
+        // Feedback rapido sul bottone, ma resto sulla pagina
+        btn.classList.remove('bg-blue-600','hover:bg-blue-700');
+        btn.classList.add('bg-green-600');
+        btn.textContent = 'Salvato ✓';
+        setTimeout(() => {
+            btn.classList.remove('bg-green-600');
+            btn.classList.add('bg-blue-600','hover:bg-blue-700');
+            btn.textContent = 'Salva modifiche';
+            btn.disabled = false;
+        }, 1500);
     } catch(e) {
         showError('error-edit-cliente', e.message);
-    } finally {
         btn.disabled = false; btn.textContent = 'Salva modifiche';
     }
 }

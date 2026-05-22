@@ -447,8 +447,62 @@ router.get("/videos/:videoId/source", async (req: Request, res: Response): Promi
 });
 
 /**
+ * POST /api/meta/campaign-link/:fbCampaignId/link-by-fb-video
+ * Body: { fbVideoId, principalFbAdId }
+ * Sincronizza la campagna con un Video gia' presente in libreria (matchato per metaFbVideoId).
+ * Se il video NON e' in libreria, 404 con messaggio chiaro (l'utente attende lo Step 4 per import).
+ */
+router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request, res: Response): Promise<void> => {
+  const { fbCampaignId } = req.params;
+  if (!/^\d+$/.test(fbCampaignId)) {
+    res.status(400).json({ error: "fbCampaignId non valido" });
+    return;
+  }
+  const { fbVideoId, principalFbAdId } = req.body || {};
+  if (!fbVideoId || !principalFbAdId) {
+    res.status(400).json({ error: "fbVideoId e principalFbAdId richiesti" });
+    return;
+  }
+
+  try {
+    const link = await prisma.metaCampaignLink.findUnique({ where: { fbCampaignId } });
+    if (!link) {
+      res.status(404).json({ error: "Campagna non ancora sincronizzata col DB (riapri la scheda cliente)" });
+      return;
+    }
+
+    const video = await prisma.video.findUnique({ where: { metaFbVideoId: String(fbVideoId) } });
+    if (!video) {
+      res.status(404).json({ error: "Video non ancora nella libreria. Sara' importabile dallo Step 4 in poi." });
+      return;
+    }
+
+    const updated = await prisma.metaCampaignLink.update({
+      where: { fbCampaignId },
+      data: {
+        status: "linked",
+        videoId: video.id,
+        principalFbAdId: String(principalFbAdId),
+        decidedAt: new Date(),
+      },
+    });
+
+    res.json({
+      fbCampaignId: updated.fbCampaignId,
+      status: updated.status,
+      videoId: updated.videoId,
+      videoName: video.name,
+      principalFbAdId: updated.principalFbAdId,
+    });
+  } catch (e) {
+    console.error("Link campaign error:", e);
+    res.status(500).json({ error: "Errore sincronizzazione campagna" });
+  }
+});
+
+/**
  * PATCH /api/meta/campaign-link/:fbCampaignId
- * Body: { status: "pending" | "ignored" }   (linked arriva in Step 3+ via altro endpoint)
+ * Body: { status: "pending" | "ignored" }   (linked si ottiene via /link-by-fb-video)
  * Cambia lo stato della decisione utente sulla campagna FB.
  */
 router.patch("/campaign-link/:fbCampaignId", async (req: Request, res: Response): Promise<void> => {

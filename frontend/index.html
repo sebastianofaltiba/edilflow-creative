@@ -3363,8 +3363,19 @@ async function metaBackTo(level) {
 }
 
 async function drillToAdsets(campaignId, campaignName) {
+    // Memorizza anche lo stato libreria della campagna parent (serve a livello ads
+    // per mostrare "Scegli come principale" oppure "Principale" sull'ad scelto).
+    const camp = (metaData.items || []).find(c => c.id === campaignId) || {};
     metaLevel = 'adsets';
-    metaContext = { campaignId, campaignName, adsetId: null, adsetName: null };
+    metaContext = {
+        campaignId,
+        campaignName,
+        campaignLibraryStatus: camp.libraryStatus || 'pending',
+        campaignPrincipalFbAdId: camp.principalFbAdId || null,
+        campaignLibraryVideoName: camp.libraryVideoName || null,
+        adsetId: null,
+        adsetName: null,
+    };
     await reloadCurrentMetaLevel();
 }
 
@@ -3396,7 +3407,8 @@ function renderCurrentMetaLevel() {
 
     const showBudget    = metaLevel !== 'ads';
     const showThumbnail = metaLevel === 'ads';
-    const showLibrary   = metaLevel === 'campaigns';
+    const showLibrary   = metaLevel === 'campaigns'
+        || (metaLevel === 'ads' && metaContext.campaignLibraryStatus && metaContext.campaignLibraryStatus !== 'ignored');
     const colsHeader = `
         <th class="py-2.5 px-3 font-medium text-gray-600 w-16">Stato</th>
         ${showThumbnail ? '<th class="py-2.5 px-3 font-medium text-gray-600 w-20">Anteprima</th>' : ''}
@@ -3435,19 +3447,40 @@ function renderCurrentMetaLevel() {
             const btnDisabled = 'px-2 py-0.5 text-[11px] font-medium rounded border transition cursor-not-allowed opacity-60';
             const cid = escHtml(item.id);
             if (item.libraryStatus === 'pending') {
-                // Collega ancora disabilitato (Step 3). Ignora ATTIVO.
+                // Sincronizza ATTIVO: drilla dentro la campagna per scegliere il video principale.
+                // Ignora ATTIVO: passa direttamente a status=ignored.
+                const safeName = escHtml(item.name).replace(/'/g, '&#39;');
                 libraryActions = `
-                    <button class="${btnDisabled} text-blue-700 border-blue-200 bg-blue-50" disabled title="Disponibile in Step 3" onclick="event.stopPropagation();">Sincronizza</button>
+                    <button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); drillToAdsets('${cid}','${safeName}')">Sincronizza</button>
                     <button class="${btnActive} text-gray-700 border-gray-300 bg-white hover:bg-gray-100 ml-1" onclick="event.stopPropagation(); setCampaignDecision('${cid}','ignored')">Ignora</button>`;
             } else if (item.libraryStatus === 'linked') {
                 const vname = item.libraryVideoName ? escHtml(item.libraryVideoName) : 'libreria';
-                libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-green-50 text-green-700 border border-green-200 rounded" title="Collegata a: ${vname}">✓ Linkata: ${vname}</span>`;
+                libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-green-50 text-green-700 border border-green-200 rounded" title="Sincronizzata a: ${vname}">✓ Sincronizzata: ${vname}</span>`;
                 libraryActions = `<button class="${btnDisabled} text-gray-700 border-gray-200 bg-gray-50" disabled title="Disponibile in Step 5" onclick="event.stopPropagation();">Scollega</button>`;
             } else if (item.libraryStatus === 'ignored') {
                 libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 rounded">⊘ Ignorata</span>`;
                 rowOpacity = ' opacity-60';
                 // Collega su una ignorata = riprendi -> torna a pending
                 libraryActions = `<button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); setCampaignDecision('${cid}','pending')">Sincronizza</button>`;
+            }
+        }
+
+        // A livello ADS: "Scegli come principale" o badge "Principale"
+        // a seconda dello stato della campagna parent (memorizzato in metaContext).
+        if (metaLevel === 'ads' && metaContext.campaignLibraryStatus) {
+            const btnActive = 'px-2 py-0.5 text-[11px] font-medium rounded border transition cursor-pointer';
+            const aid = escHtml(item.id);
+            const vid = item.videoId ? escHtml(item.videoId) : '';
+            if (metaContext.campaignLibraryStatus === 'pending') {
+                libraryActions = vid
+                    ? `<button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); setPrincipalAd('${escHtml(metaContext.campaignId)}','${vid}','${aid}')" title="Scegli questo ad come video principale della campagna">⊙ Scegli come principale</button>`
+                    : `<span class="text-xs text-gray-400" title="Questo ad non ha un video associato">—</span>`;
+            } else if (metaContext.campaignLibraryStatus === 'linked') {
+                if (metaContext.campaignPrincipalFbAdId === item.id) {
+                    libraryActions = `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium bg-green-50 text-green-700 border border-green-200 rounded">★ Principale</span>`;
+                } else {
+                    libraryActions = `<span class="text-xs text-gray-300">—</span>`;
+                }
             }
         }
 
@@ -3470,7 +3503,8 @@ function renderCurrentMetaLevel() {
                 }
             </td>` : ''}
             <td class="py-3 px-3">
-                <p class="${nameClass} truncate max-w-md" title="${escHtml(item.name)}">${escHtml(item.name)}${libraryBadge}</p>
+                <p class="${nameClass} truncate max-w-md" title="${escHtml(item.name)}">${escHtml(item.name)}</p>
+                ${libraryBadge ? `<p class="mt-0.5">${libraryBadge}</p>` : ''}
                 ${issue ? `<p class="text-xs text-yellow-700 mt-0.5">⚠ ${escHtml(item.effectiveStatus)}</p>` : ''}
             </td>
             ${showBudget ? `<td class="py-3 px-3 text-right text-gray-700">${fmtMoney(item.dailyBudget)}</td>` : ''}
@@ -3479,7 +3513,7 @@ function renderCurrentMetaLevel() {
             <td class="py-3 px-3 text-right text-gray-700">${fmtPct(item.ctr)}</td>
             <td class="py-3 px-3 text-right font-semibold text-gray-900">${fmtNum(item.leads)}</td>
             <td class="py-3 px-3 text-right text-gray-700">${item.leads > 0 ? fmtMoney(item.spend / item.leads) : '—'}</td>
-            ${metaLevel === 'campaigns' ? `<td class="py-3 px-3 text-right whitespace-nowrap">${libraryActions}</td>` : ''}
+            ${showLibrary ? `<td class="py-3 px-3 text-right whitespace-nowrap">${libraryActions}</td>` : ''}
         </tr>`;
     }).join('');
 
@@ -3530,6 +3564,39 @@ async function setCampaignDecision(fbCampaignId, newStatus) {
         item.libraryStatus = previousStatus;
         renderCurrentMetaLevel();
         alert('Errore aggiornamento campagna: ' + e.message);
+    }
+}
+
+// Sceglie un ad come "principale" della campagna: cerca il video in libreria
+// per metaFbVideoId e, se trovato, sincronizza la campagna. Step 3: solo match,
+// no import (l'import da FB arrivera' in Step 4).
+async function setPrincipalAd(fbCampaignId, fbVideoId, fbAdId) {
+    if (!fbCampaignId || !fbVideoId || !fbAdId) return;
+    try {
+        const resp = await fetch(`${API_BASE}/meta/campaign-link/${encodeURIComponent(fbCampaignId)}/link-by-fb-video`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fbVideoId, principalFbAdId: fbAdId }),
+        });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            // 404 = video non in libreria → messaggio utente friendly
+            alert(err.error || `Errore ${resp.status}`);
+            return;
+        }
+        const data = await resp.json();
+        // Aggiorna il contesto locale così la UI mostra subito "★ Principale" sull'ad scelto
+        metaContext.campaignLibraryStatus      = 'linked';
+        metaContext.campaignPrincipalFbAdId    = data.principalFbAdId;
+        metaContext.campaignLibraryVideoName   = data.videoName;
+        renderCurrentMetaLevel();
+        // Refresh /clienti per aggiornare pallini globali
+        try {
+            const r = await fetch(API_BASE + '/clienti');
+            if (r.ok) { clientiList = await r.json(); updateClientiNavDot(); }
+        } catch(_) {}
+    } catch(e) {
+        alert('Errore sincronizzazione: ' + e.message);
     }
 }
 

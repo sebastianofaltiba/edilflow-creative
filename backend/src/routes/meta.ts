@@ -169,6 +169,37 @@ router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Respo
       return (a.name || "").localeCompare(b.name || "", "it", { sensitivity: "base" });
     });
 
+    // SYNC silenzioso MetaCampaignLink: per ogni campagna nuova crea record "pending".
+    // Allega libraryStatus / libraryVideoId / libraryVideoName a ogni campagna nella risposta.
+    const client = await prisma.client.findUnique({ where: { metaAdAccountId: adAccountId } });
+    if (client) {
+      const fbCampaignIds = campaigns.map(c => c.id);
+      const existingLinks = await prisma.metaCampaignLink.findMany({
+        where: { fbCampaignId: { in: fbCampaignIds } },
+        select: { fbCampaignId: true, status: true, videoId: true, principalFbAdId: true, video: { select: { name: true } } },
+      });
+      const existingByCampaignId = new Map(existingLinks.map(l => [l.fbCampaignId, l]));
+      const toCreate = campaigns
+        .filter(c => !existingByCampaignId.has(c.id))
+        .map(c => ({
+          fbCampaignId: c.id,
+          fbCampaignName: c.name || "",
+          clientId: client.id,
+          status: "pending",
+        }));
+      if (toCreate.length) {
+        await prisma.metaCampaignLink.createMany({ data: toCreate, skipDuplicates: true });
+      }
+      // Allega lo stato a ogni campagna (i nuovi appena creati saranno "pending")
+      for (const c of campaigns) {
+        const link = existingByCampaignId.get(c.id);
+        (c as any).libraryStatus      = link?.status || "pending";
+        (c as any).libraryVideoId     = link?.videoId || null;
+        (c as any).libraryVideoName   = link?.video?.name || null;
+        (c as any).principalFbAdId    = link?.principalFbAdId || null;
+      }
+    }
+
     res.json({ currency, campaigns });
   } catch (e) {
     console.error("Meta campaigns error:", e);
@@ -330,39 +361,22 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
       return (x.name || "").localeCompare(y.name || "", "it", { sensitivity: "base" });
     });
 
-    // SYNC silenzioso MetaAdLink: per ogni ad nuovo crea record "pending".
-    // Per gli ads gia' noti recupera lo status e l'eventuale videoId collegato.
+    // TRACKING puro MetaAdLink: ci salviamo solo gli ID (fbAdId, fbAdsetId, fbCampaignId)
+    // per poter aggregare le KPI per video in futuro. La decisione utente vive su
+    // MetaCampaignLink (gestita dall'endpoint /campaigns).
     const fbCampaignId: string | undefined = json.campaign_id;
     if (/^act_\d+$/.test(adAccountId) && fbCampaignId) {
       const client = await prisma.client.findUnique({ where: { metaAdAccountId: adAccountId } });
       if (client) {
-        const fbAdIds = ads.map(a => a.id);
-        const existingLinks = await prisma.metaAdLink.findMany({ where: { fbAdId: { in: fbAdIds } } });
-        const existingById = new Map(existingLinks.map(l => [l.fbAdId, l]));
-        const newAdsToCreate = ads
-          .filter(a => !existingById.has(a.id))
-          .map(a => ({
-            fbAdId: a.id,
-            fbAdName: a.name || "",
-            fbAdsetId: adsetId,
-            fbCampaignId,
-            clientId: client.id,
-            status: "pending",
-          }));
-        if (newAdsToCreate.length) {
-          await prisma.metaAdLink.createMany({ data: newAdsToCreate, skipDuplicates: true });
-        }
-        // Allega libraryStatus + libraryVideoId a ogni ad nella risposta
-        const allLinks = await prisma.metaAdLink.findMany({
-          where: { fbAdId: { in: fbAdIds } },
-          select: { fbAdId: true, status: true, videoId: true, video: { select: { name: true } } },
-        });
-        const linkByAdId = new Map(allLinks.map(l => [l.fbAdId, l]));
-        for (const ad of ads) {
-          const link = linkByAdId.get(ad.id);
-          (ad as any).libraryStatus = link?.status || "pending";
-          (ad as any).libraryVideoId = link?.videoId || null;
-          (ad as any).libraryVideoName = link?.video?.name || null;
+        const toUpsert = ads.map(a => ({
+          fbAdId: a.id,
+          fbAdName: a.name || "",
+          fbAdsetId: adsetId,
+          fbCampaignId,
+          clientId: client.id,
+        }));
+        if (toUpsert.length) {
+          await prisma.metaAdLink.createMany({ data: toUpsert, skipDuplicates: true });
         }
       }
     }

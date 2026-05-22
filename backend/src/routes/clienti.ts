@@ -9,7 +9,7 @@ router.get("/", async (_req: Request, res: Response) => {
     const clienti = await prisma.client.findMany({
       orderBy: { name: "asc" },
       include: {
-        _count: { select: { metaAdLinks: { where: { status: "pending" } } } },
+        _count: { select: { metaCampaignLinks: { where: { status: "pending" } } } },
       },
     });
     res.json(clienti.map(c => ({
@@ -19,7 +19,7 @@ router.get("/", async (_req: Request, res: Response) => {
       indirizzo: c.indirizzo,
       metaAdAccountId: c.metaAdAccountId,
       metaAdAccountName: c.metaAdAccountName,
-      pendingAdsCount: c._count.metaAdLinks,
+      pendingCampaignsCount: c._count.metaCampaignLinks,
       createdAt: c.createdAt,
     })));
   } catch (e) {

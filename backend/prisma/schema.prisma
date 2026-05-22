@@ -30,7 +30,7 @@ model Video {
   actors          VideoActor[]
   clients         VideoClient[]
   kpis            KPI[]
-  metaAdLinks     MetaAdLink[]
+  metaCampaignLinks MetaCampaignLink[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
@@ -77,12 +77,32 @@ model Client {
   videos            VideoClient[]
   kpis              KPI[]
   metaAdLinks       MetaAdLink[]
+  metaCampaignLinks MetaCampaignLink[]
   createdAt         DateTime @default(now())
 }
 
-/// Collegamento tra un Ad Facebook e (eventualmente) un Video della libreria EdilFlow.
-/// L'utente decide ad ad ad se collegarlo (status=linked + videoId) o ignorarlo.
-/// Finche' non decide, lo stato resta "pending".
+/// Decisione utente per una intera campagna FB: l'utente decide se collegarla
+/// (linked, con un Video principale) o ignorarla. Finche' non decide, e' "pending".
+/// I 3 ad gemelli di una DCT condividono la stessa decisione: linka 1 -> linkati tutti.
+model MetaCampaignLink {
+  id              String   @id @default(uuid())
+  fbCampaignId    String   @unique
+  fbCampaignName  String                 // cache nome per UI
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId        String
+  video           Video?   @relation(fields: [videoId], references: [id])
+  videoId         String?
+  principalFbAdId String?                // quale dei 3 ad e' stato scelto come principale
+  status          String   @default("pending")  // pending | linked | ignored
+  firstSeenAt     DateTime @default(now())
+  decidedAt       DateTime?
+
+  @@index([clientId, status])
+}
+
+/// Tracking degli ad visti, per poter sapere quali fbAdId appartengono a una campagna
+/// (necessario per aggregare le KPI per video). Nessun "status" qui: la decisione
+/// vive su MetaCampaignLink.
 model MetaAdLink {
   id           String   @id @default(uuid())
   fbAdId       String   @unique
@@ -91,13 +111,10 @@ model MetaAdLink {
   fbCampaignId String
   client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   clientId     String
-  video        Video?   @relation(fields: [videoId], references: [id])
-  videoId      String?
-  status       String   @default("pending")  // pending | linked | ignored
   firstSeenAt  DateTime @default(now())
-  linkedAt     DateTime?
 
-  @@index([clientId, status])
+  @@index([clientId])
+  @@index([fbCampaignId])
 }
 
 model GeoZone {

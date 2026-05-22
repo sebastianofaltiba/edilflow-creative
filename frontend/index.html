@@ -3266,7 +3266,8 @@ async function reloadCurrentMetaLevel() {
     } else if (metaLevel === 'adsets') {
         url = `${API_BASE}/meta/campaigns/${encodeURIComponent(metaContext.campaignId)}/adsets?since=${range.since}&until=${range.until}`;
     } else {
-        url = `${API_BASE}/meta/adsets/${encodeURIComponent(metaContext.adsetId)}/ads?since=${range.since}&until=${range.until}`;
+        // Passa adAccountId cosi' il backend pre-carica le source MP4 da /advideos
+        url = `${API_BASE}/meta/adsets/${encodeURIComponent(metaContext.adsetId)}/ads?since=${range.since}&until=${range.until}&adAccountId=${encodeURIComponent(c.metaAdAccountId)}`;
     }
 
     try {
@@ -3410,7 +3411,7 @@ function renderCurrentMetaLevel() {
                 ${item.thumbnailUrl
                     ? `<img src="${escHtml(item.thumbnailUrl)}"
                             class="w-14 h-14 object-cover rounded cursor-pointer hover:opacity-80 transition relative bg-gray-100"
-                            onclick="event.stopPropagation(); openAdPreview('${escHtml(item.videoId || '')}', '${escHtml(item.thumbnailUrl)}', '${escHtml(item.name).replace(/'/g,'&#39;')}')"
+                            onclick="event.stopPropagation(); openAdPreviewByIndex(${(metaData.items || []).indexOf(item)})"
                             title="${item.videoId ? 'Clicca per riprodurre il video' : 'Clicca per ingrandire'}">`
                     : `<div class="w-14 h-14 bg-gray-100 rounded flex items-center justify-center text-gray-400 text-[10px]">—</div>`
                 }
@@ -3444,8 +3445,15 @@ function renderCurrentMetaLevel() {
     `;
 }
 
+// Wrapper sicuro: usa l'item da metaData (no problemi di escape con nomi/URL)
+function openAdPreviewByIndex(idx) {
+    const item = (metaData.items || [])[idx];
+    if (!item) return;
+    openAdPreview(item.videoId || '', item.thumbnailUrl || '', item.name || '', item.sourceUrl || null, item.permalinkUrl || null);
+}
+
 // ---- Anteprima ad (video MP4 / iframe Reel / immagine) ----
-async function openAdPreview(videoId, thumbnailUrl, name) {
+async function openAdPreview(videoId, thumbnailUrl, name, preFetchedSourceUrl = null, preFetchedPermalink = null) {
     const titleEl  = document.getElementById('modal-ad-preview-title');
     const videoEl  = document.getElementById('modal-ad-preview-video');
     const iframeEl = document.getElementById('modal-ad-preview-iframe');
@@ -3462,14 +3470,33 @@ async function openAdPreview(videoId, thumbnailUrl, name) {
     imageEl.removeAttribute('src');
     imageEl.style.display  = 'none';
     metaEl.innerHTML       = '';
+    const existingCta = document.getElementById('modal-ad-preview-reel-cta');
+    if (existingCta) existingCta.remove();
 
     openModal('modal-ad-preview-overlay');
+
+    // FAST PATH: abbiamo la source MP4 gia' pronta da /advideos (cacheata lato backend)
+    if (preFetchedSourceUrl) {
+        videoEl.poster = thumbnailUrl || '';
+        videoEl.src = preFetchedSourceUrl;
+        videoEl.style.display = '';
+        statusEl.style.display = 'none';
+        videoEl.play().catch(() => {});
+        if (preFetchedPermalink) {
+            const fullUrl = preFetchedPermalink.startsWith('http') ? preFetchedPermalink : 'https://www.facebook.com' + preFetchedPermalink;
+            metaEl.innerHTML = `<a href="${escHtml(fullUrl)}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Apri su Facebook ↗</a>`;
+        }
+        return;
+    }
 
     if (videoId) {
         statusEl.textContent = 'Caricamento video…';
         statusEl.style.display = '';
         try {
-            const resp = await fetch(`${API_BASE}/meta/videos/${encodeURIComponent(videoId)}/source`);
+            // Passa adAccountId per consentire al backend il fallback /advideos
+            const cli = clientiList.find(x => x.id === editingClienteId);
+            const acctParam = cli?.metaAdAccountId ? `?adAccountId=${encodeURIComponent(cli.metaAdAccountId)}` : '';
+            const resp = await fetch(`${API_BASE}/meta/videos/${encodeURIComponent(videoId)}/source${acctParam}`);
             if (!resp.ok) {
                 const err = await resp.json().catch(() => ({}));
                 throw new Error(err.error || 'Errore ' + resp.status);

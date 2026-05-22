@@ -20,6 +20,42 @@ function fbErrorMessage(json: any, status: number): string {
 }
 
 /**
+ * Cache in-memory degli /act_XXX/advideos per ridurre le chiamate Graph.
+ * Le URL "source" sono signed con scadenza ~ore: 10 minuti di TTL sono safe.
+ */
+const ADVIDEOS_TTL_MS = 10 * 60 * 1000;
+interface AdVideoInfo { source?: string | null; picture?: string | null; permalinkUrl?: string | null; title?: string | null; }
+const advideosCache = new Map<string, { fetchedAt: number; byId: Map<string, AdVideoInfo> }>();
+
+async function getAdvideosMap(adAccountId: string, token: string): Promise<Map<string, AdVideoInfo>> {
+  const cached = advideosCache.get(adAccountId);
+  if (cached && Date.now() - cached.fetchedAt < ADVIDEOS_TTL_MS) return cached.byId;
+
+  const fields = "id,source,title,picture,permalink_url";
+  const url = `https://graph.facebook.com/${GRAPH_VERSION}/${adAccountId}/advideos?fields=${encodeURIComponent(fields)}&limit=200&access_token=${encodeURIComponent(token)}`;
+  const res = await fetch(url);
+  const json: any = await res.json();
+  if (!res.ok || json.error) {
+    // Non lanciare: l'arricchimento è best-effort. Restituisce mappa vuota.
+    console.warn("advideos fetch failed:", json?.error?.message || res.status);
+    const empty = new Map<string, AdVideoInfo>();
+    advideosCache.set(adAccountId, { fetchedAt: Date.now(), byId: empty });
+    return empty;
+  }
+  const byId = new Map<string, AdVideoInfo>();
+  for (const v of (json.data || []) as any[]) {
+    byId.set(v.id, {
+      source: v.source || null,
+      picture: v.picture || null,
+      permalinkUrl: v.permalink_url || null,
+      title: v.title || null,
+    });
+  }
+  advideosCache.set(adAccountId, { fetchedAt: Date.now(), byId });
+  return byId;
+}
+
+/**
  * GET /api/meta/adaccounts
  * Restituisce gli ad account accessibili con il token utente configurato in .env.
  *
@@ -240,8 +276,10 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
 
   try {
     const timeRange = JSON.stringify(range);
-    // creative.video_id ci serve per riprodurre il video al click; thumbnail_url per la preview statica
-    const fields = `ads.limit(100){id,name,status,effective_status,creative{thumbnail_url,video_id,image_url},insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
+    // creative.video_id e' spesso il Reel pubblicato (no source). Per i DCT/Dynamic
+    // il video sorgente VERO sta in object_story_spec.video_data.video_id, quello
+    // SI compare in /advideos con source MP4 riproducibile.
+    const fields = `ads.limit(100){id,name,status,effective_status,creative{thumbnail_url,video_id,image_url,object_story_spec{video_data{video_id}}},insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
     const url = `https://graph.facebook.com/${GRAPH_VERSION}/${adsetId}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`;
 
     const fbRes = await fetch(url);
@@ -252,15 +290,37 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
     }
 
     const raw: any[] = json.ads?.data || [];
-    const ads = raw.map(a => ({
-      id: a.id,
-      name: a.name,
-      status: a.status,
-      effectiveStatus: a.effective_status,
-      thumbnailUrl: a.creative?.thumbnail_url || a.creative?.image_url || null,
-      videoId: a.creative?.video_id || null,
-      ...extractStats(a),
-    }));
+
+    // Pre-carica le source MP4 da /act_XXX/advideos se l'ad account è noto.
+    // Cache 10 min: una sola chiamata Graph aggiuntiva anche per molti ads.
+    const adAccountId = String(req.query.adAccountId || "");
+    const advideosMap = /^act_\d+$/.test(adAccountId)
+      ? await getAdvideosMap(adAccountId, token)
+      : new Map<string, AdVideoInfo>();
+
+    const ads = raw.map(a => {
+      // Priorita': object_story_spec.video_data.video_id (sorgente vero, ha source MP4)
+      // Fallback: creative.video_id (spesso e' il Reel pubblicato, no source)
+      const storyVideoId: string | null = a.creative?.object_story_spec?.video_data?.video_id || null;
+      const creativeVideoId: string | null = a.creative?.video_id || null;
+      const videoId = storyVideoId || creativeVideoId;
+
+      // Cerca la source: prima sull'ID sorgente, poi sul creative video_id
+      let advideoInfo = storyVideoId ? advideosMap.get(storyVideoId) : null;
+      if (!advideoInfo && creativeVideoId) advideoInfo = advideosMap.get(creativeVideoId);
+
+      return {
+        id: a.id,
+        name: a.name,
+        status: a.status,
+        effectiveStatus: a.effective_status,
+        thumbnailUrl: a.creative?.thumbnail_url || a.creative?.image_url || null,
+        videoId,
+        sourceUrl: advideoInfo?.source || null,
+        permalinkUrl: advideoInfo?.permalinkUrl || null,
+        ...extractStats(a),
+      };
+    });
     ads.sort((x, y) => {
       const ax = x.status === "ACTIVE" ? 0 : 1;
       const ay = y.status === "ACTIVE" ? 0 : 1;
@@ -300,25 +360,30 @@ router.get("/videos/:videoId/source", async (req: Request, res: Response): Promi
 
     // Per i Reel/alcuni video Ads FB non espone "source" MP4 diretto,
     // ma fornisce embed_html con un iframe del player plugins/video.php.
-    // Estraiamo l'URL src dall'embed_html cosi' il frontend puo' costruire un iframe pulito.
     let embedSrc: string | null = null;
     if (typeof json.embed_html === "string") {
       const match = json.embed_html.match(/src="([^"]+)"/);
       if (match) embedSrc = match[1].replace(/&amp;/g, "&");
     }
 
-    // I Reel pubblicitari hanno permalink "/reel/..." e Facebook NON consente
-    // di embedarli via iframe (anche se embeddable=true): il player risponde
-    // "Non disponibile". In questi casi il frontend mostra solo la thumbnail
-    // con un bottone "Guarda su Facebook" verso il permalink.
     const permalinkUrl: string | null = json.permalink_url || null;
     const isReel = !!permalinkUrl && permalinkUrl.startsWith("/reel/");
 
+    // Fallback: se source e' null E l'utente ha passato adAccountId,
+    // proviamo a recuperarla via /act_XXX/advideos (lì FB la espone per i creative).
+    let source: string | null = json.source || null;
+    const adAccountId = String(req.query.adAccountId || "");
+    if (!source && /^act_\d+$/.test(adAccountId)) {
+      const advideosMap = await getAdvideosMap(adAccountId, token);
+      const info = advideosMap.get(videoId);
+      if (info?.source) source = info.source;
+    }
+
     res.json({
-      source: json.source || null,
+      source,
       picture: json.picture || null,
       permalinkUrl,
-      embedSrc: isReel ? null : embedSrc,  // disabilita embed per i Reel
+      embedSrc: isReel ? null : embedSrc,
       isReel,
       embeddable: json.embeddable !== false,
     });

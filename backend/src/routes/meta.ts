@@ -1,5 +1,7 @@
 import { Router, Request, Response } from "express";
 import prisma from "../prisma.js";
+import { createFingerprint, uploadToMinio, createVideo } from "../services/VideoService.js";
+import { triggerAnalysis } from "./videos.js";
 
 const router = Router();
 
@@ -447,10 +449,25 @@ router.get("/videos/:videoId/source", async (req: Request, res: Response): Promi
 });
 
 /**
+ * Scarica un MP4 da FB CDN (signed URL temporanea) e lo restituisce come Buffer.
+ */
+async function downloadVideoBuffer(url: string): Promise<Buffer> {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`Download MP4 fallito: HTTP ${resp.status}`);
+  const ab = await resp.arrayBuffer();
+  return Buffer.from(ab);
+}
+
+/**
  * POST /api/meta/campaign-link/:fbCampaignId/link-by-fb-video
  * Body: { fbVideoId, principalFbAdId }
- * Sincronizza la campagna con un Video gia' presente in libreria (matchato per metaFbVideoId).
- * Se il video NON e' in libreria, 404 con messaggio chiaro (l'utente attende lo Step 4 per import).
+ *
+ * Sincronizza la campagna con un Video di libreria. 3 strategie progressive:
+ *   1) metaFbVideoId match  -> usa il video gia' importato in passato (istantaneo)
+ *   2) fingerprint match    -> stesso file gia' uploadato manualmente (1-15s download)
+ *   3) import nuovo da FB   -> scarica MP4, salva su MinIO, crea Video,
+ *                              lancia analisi Gemini in background
+ * In ogni caso aggiorna MetaCampaignLink a status=linked.
  */
 router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request, res: Response): Promise<void> => {
   const { fbCampaignId } = req.params;
@@ -465,16 +482,83 @@ router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request
   }
 
   try {
-    const link = await prisma.metaCampaignLink.findUnique({ where: { fbCampaignId } });
+    const link = await prisma.metaCampaignLink.findUnique({
+      where: { fbCampaignId },
+      include: { client: true },
+    });
     if (!link) {
       res.status(404).json({ error: "Campagna non ancora sincronizzata col DB (riapri la scheda cliente)" });
       return;
     }
 
-    const video = await prisma.video.findUnique({ where: { metaFbVideoId: String(fbVideoId) } });
+    let video = await prisma.video.findUnique({ where: { metaFbVideoId: String(fbVideoId) } });
+    let matchSource: "metaFbVideoId" | "fingerprint" | "import" = "metaFbVideoId";
+
+    // Strategia 2/3: serve scaricare il video. Recuperiamo source da /advideos.
     if (!video) {
-      res.status(404).json({ error: "Video non ancora nella libreria. Sara' importabile dallo Step 4 in poi." });
-      return;
+      const token = process.env.META_ACCESS_TOKEN;
+      const adAccountId = link.client.metaAdAccountId;
+      if (!token || !adAccountId) {
+        res.status(503).json({ error: "Configurazione Facebook mancante (token o ad account)" });
+        return;
+      }
+
+      const advideosMap = await getAdvideosMap(adAccountId, token);
+      const info = advideosMap.get(String(fbVideoId));
+      const sourceUrl = info?.source || null;
+      if (!sourceUrl) {
+        res.status(404).json({
+          error: "Video non disponibile in /advideos (potrebbe essere un Reel sponsorizzato non scaricabile via API).",
+        });
+        return;
+      }
+
+      // Download MP4 (~secondi a seconda della dimensione)
+      let buf: Buffer;
+      try {
+        buf = await downloadVideoBuffer(sourceUrl);
+      } catch (e) {
+        res.status(502).json({ error: `Download da Facebook fallito: ${e instanceof Error ? e.message : "errore"}` });
+        return;
+      }
+
+      // Strategia 2: fingerprint match (cattura upload manuali dello stesso file)
+      const fingerprint = createFingerprint(buf);
+      const existingByFingerprint = await prisma.video.findUnique({ where: { fingerprint } });
+      if (existingByFingerprint) {
+        // Aggiorna metaFbVideoId per matches futuri istantanei (solo se non gia' settato)
+        if (!existingByFingerprint.metaFbVideoId) {
+          await prisma.video.update({
+            where: { id: existingByFingerprint.id },
+            data: { metaFbVideoId: String(fbVideoId) },
+          });
+        }
+        video = existingByFingerprint;
+        matchSource = "fingerprint";
+      } else {
+        // Strategia 3: import nuovo. Nome default = nome dell'ad principale.
+        const principalAdRecord = await prisma.metaAdLink.findUnique({
+          where: { fbAdId: String(principalFbAdId) },
+        });
+        const defaultName = principalAdRecord?.fbAdName || `FB Ad ${principalFbAdId}`;
+
+        const storageUrl = await uploadToMinio(`${defaultName}.mp4`, buf);
+        const newVideo = await createVideo({
+          name: defaultName,
+          fingerprint,
+          storageUrl,
+        });
+        // Setta metaFbVideoId per evitare re-import futuri
+        video = await prisma.video.update({
+          where: { id: newVideo.id },
+          data: { metaFbVideoId: String(fbVideoId) },
+        });
+        // Trigger analisi Gemini in background (fire-and-forget)
+        triggerAnalysis(video.id, storageUrl).catch(err => {
+          console.error(`Gemini analysis trigger failed for ${video!.id}:`, err);
+        });
+        matchSource = "import";
+      }
     }
 
     const updated = await prisma.metaCampaignLink.update({
@@ -493,6 +577,8 @@ router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request
       videoId: updated.videoId,
       videoName: video.name,
       principalFbAdId: updated.principalFbAdId,
+      matchSource,                      // "metaFbVideoId" | "fingerprint" | "import"
+      isNewImport: matchSource === "import",
     });
   } catch (e) {
     console.error("Link campaign error:", e);

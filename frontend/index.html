@@ -3567,11 +3567,22 @@ async function setCampaignDecision(fbCampaignId, newStatus) {
     }
 }
 
-// Sceglie un ad come "principale" della campagna: cerca il video in libreria
-// per metaFbVideoId e, se trovato, sincronizza la campagna. Step 3: solo match,
-// no import (l'import da FB arrivera' in Step 4).
+// Sceglie un ad come "principale" della campagna. Step 4 finale:
+// il backend tenta in cascata 3 strategie (metaFbVideoId match → fingerprint match →
+// import vero da FB con Gemini analysis). La risposta include matchSource per
+// dare un feedback utente accurato.
 async function setPrincipalAd(fbCampaignId, fbVideoId, fbAdId) {
     if (!fbCampaignId || !fbVideoId || !fbAdId) return;
+
+    // Loading state sul bottone cliccato (l'import può durare 10-20s)
+    const btn = event?.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null;
+    let originalText = '';
+    if (btn) {
+        originalText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Sincronizzazione…';
+    }
+
     try {
         const resp = await fetch(`${API_BASE}/meta/campaign-link/${encodeURIComponent(fbCampaignId)}/link-by-fb-video`, {
             method: 'POST',
@@ -3580,22 +3591,34 @@ async function setPrincipalAd(fbCampaignId, fbVideoId, fbAdId) {
         });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            // 404 = video non in libreria → messaggio utente friendly
             alert(err.error || `Errore ${resp.status}`);
+            if (btn) { btn.disabled = false; btn.textContent = originalText; }
             return;
         }
         const data = await resp.json();
-        // Aggiorna il contesto locale così la UI mostra subito "★ Principale" sull'ad scelto
+
+        // Aggiorna metaContext per re-render istantaneo
         metaContext.campaignLibraryStatus      = 'linked';
         metaContext.campaignPrincipalFbAdId    = data.principalFbAdId;
         metaContext.campaignLibraryVideoName   = data.videoName;
         renderCurrentMetaLevel();
-        // Refresh /clienti per aggiornare pallini globali
+
+        // Feedback differenziato per i 3 esiti possibili
+        if (data.matchSource === 'metaFbVideoId') {
+            // silenzioso: video gia' importato in passato, match istantaneo
+        } else if (data.matchSource === 'fingerprint') {
+            alert(`✓ Sincronizzata.\nIl video era gia' nella libreria (uploadato manualmente):\n"${data.videoName}"`);
+        } else if (data.matchSource === 'import') {
+            alert(`✓ Sincronizzata.\nVideo importato da Facebook:\n"${data.videoName}"\n\nL'analisi Gemini e' partita in background — lo troverai in libreria fra qualche minuto.`);
+        }
+
+        // Refresh /clienti per pallini globali
         try {
             const r = await fetch(API_BASE + '/clienti');
             if (r.ok) { clientiList = await r.json(); updateClientiNavDot(); }
         } catch(_) {}
     } catch(e) {
+        if (btn) { btn.disabled = false; btn.textContent = originalText; }
         alert('Errore sincronizzazione: ' + e.message);
     }
 }

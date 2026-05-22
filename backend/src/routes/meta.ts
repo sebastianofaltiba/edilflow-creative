@@ -140,11 +140,42 @@ router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Respo
 });
 
 /**
- * POST /api/meta/campaigns/:campaignId/status
- * Body: { status: "ACTIVE" | "PAUSED" }
- * Accende o spegne una campagna FB.
+ * Costruisce la lista di insight + helper map: prende il primo elemento di insights.data
+ * (Graph restituisce sempre un array anche per single time_range).
  */
-router.post("/campaigns/:campaignId/status", async (req: Request, res: Response): Promise<void> => {
+function extractStats(node: any) {
+  const stats = node.insights?.data?.[0] || {};
+  const leadAction = Array.isArray(stats.actions)
+    ? stats.actions.find((a: any) => a.action_type === "lead")
+    : null;
+  return {
+    clicks: stats.clicks != null ? Number(stats.clicks) : 0,
+    ctr:    stats.ctr    != null ? Number(stats.ctr)    : 0,
+    spend:  stats.spend  != null ? Number(stats.spend)  : 0,
+    leads:  leadAction ? Number(leadAction.value) : 0,
+  };
+}
+
+function parseDateRange(req: Request, res: Response): { since: string; until: string } | null {
+  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+  const since = String(req.query.since || "");
+  const until = String(req.query.until || "");
+  if (!dateRegex.test(since) || !dateRegex.test(until)) {
+    res.status(400).json({ error: "Parametri 'since' e 'until' devono essere YYYY-MM-DD" });
+    return null;
+  }
+  if (since > until) {
+    res.status(400).json({ error: "'since' non può essere successivo a 'until'" });
+    return null;
+  }
+  return { since, until };
+}
+
+/**
+ * GET /api/meta/campaigns/:campaignId/adsets?since&until
+ * Ad set di una campagna con insights nel periodo.
+ */
+router.get("/campaigns/:campaignId/adsets", async (req: Request, res: Response): Promise<void> => {
   const token = requireToken(res);
   if (!token) return;
 
@@ -153,25 +184,91 @@ router.post("/campaigns/:campaignId/status", async (req: Request, res: Response)
     res.status(400).json({ error: "Campaign ID non valido" });
     return;
   }
-
-  const { status } = req.body || {};
-  if (status !== "ACTIVE" && status !== "PAUSED") {
-    res.status(400).json({ error: "status deve essere 'ACTIVE' o 'PAUSED'" });
-    return;
-  }
+  const range = parseDateRange(req, res);
+  if (!range) return;
 
   try {
-    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${campaignId}?status=${status}&access_token=${encodeURIComponent(token)}`;
-    const fbRes = await fetch(url, { method: "POST" });
+    const timeRange = JSON.stringify(range);
+    const fields = `adsets.limit(100){id,name,status,effective_status,daily_budget,lifetime_budget,insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${campaignId}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`;
+
+    const fbRes = await fetch(url);
     const json: any = await fbRes.json();
     if (!fbRes.ok || json.error) {
       res.status(502).json({ error: fbErrorMessage(json, fbRes.status) });
       return;
     }
-    res.json({ success: true, status });
+
+    const raw: any[] = json.adsets?.data || [];
+    const adsets = raw.map(a => ({
+      id: a.id,
+      name: a.name,
+      status: a.status,
+      effectiveStatus: a.effective_status,
+      dailyBudget: a.daily_budget != null ? Number(a.daily_budget) / 100 : null,
+      ...extractStats(a),
+    }));
+    adsets.sort((x, y) => {
+      const ax = x.status === "ACTIVE" ? 0 : 1;
+      const ay = y.status === "ACTIVE" ? 0 : 1;
+      if (ax !== ay) return ax - ay;
+      return (x.name || "").localeCompare(y.name || "", "it", { sensitivity: "base" });
+    });
+
+    res.json({ adsets });
   } catch (e) {
-    console.error("Meta toggle campaign error:", e);
-    res.status(500).json({ error: "Errore aggiornamento stato campagna" });
+    console.error("Meta adsets error:", e);
+    res.status(500).json({ error: "Errore nel recupero ad set" });
+  }
+});
+
+/**
+ * GET /api/meta/adsets/:adsetId/ads?since&until
+ * Ads (annunci) di un ad set con insights nel periodo.
+ */
+router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<void> => {
+  const token = requireToken(res);
+  if (!token) return;
+
+  const { adsetId } = req.params;
+  if (!/^\d+$/.test(adsetId)) {
+    res.status(400).json({ error: "Adset ID non valido" });
+    return;
+  }
+  const range = parseDateRange(req, res);
+  if (!range) return;
+
+  try {
+    const timeRange = JSON.stringify(range);
+    const fields = `ads.limit(100){id,name,status,effective_status,insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${adsetId}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`;
+
+    const fbRes = await fetch(url);
+    const json: any = await fbRes.json();
+    if (!fbRes.ok || json.error) {
+      res.status(502).json({ error: fbErrorMessage(json, fbRes.status) });
+      return;
+    }
+
+    const raw: any[] = json.ads?.data || [];
+    const ads = raw.map(a => ({
+      id: a.id,
+      name: a.name,
+      status: a.status,
+      effectiveStatus: a.effective_status,
+      ...extractStats(a),
+    }));
+    ads.sort((x, y) => {
+      const ax = x.status === "ACTIVE" ? 0 : 1;
+      const ay = y.status === "ACTIVE" ? 0 : 1;
+      if (ax !== ay) return ax - ay;
+      return (x.name || "").localeCompare(y.name || "", "it", { sensitivity: "base" });
+    });
+
+    res.json({ ads });
+  } catch (e) {
+    console.error("Meta ads error:", e);
+    res.status(500).json({ error: "Errore nel recupero ads" });
   }
 });
 

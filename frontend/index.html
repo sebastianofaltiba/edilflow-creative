@@ -1020,21 +1020,33 @@
             <!-- CAMPAGNE PUBBLICITARIE (visibile solo se ad account collegato) -->
             <div class="content-section" id="cliente-campaigns-section" style="display:none;">
                 <div class="content-label">Campagne pubblicitarie</div>
-                <div class="flex flex-wrap items-center gap-3 mt-2 mb-4">
+
+                <!-- Breadcrumb: visibile quando si è dentro un ad set o ad -->
+                <div id="campaigns-breadcrumb" class="mt-2 mb-3 text-sm" style="display:none;"></div>
+
+                <!-- Filtri date + shortcut + solo attive -->
+                <div class="flex flex-wrap items-center gap-2 mt-2 mb-4">
                     <div class="flex items-center gap-1.5">
                         <label class="text-xs text-gray-500">Dal</label>
-                        <input type="date" id="campaigns-since" onchange="loadClienteCampaigns()"
+                        <input type="date" id="campaigns-since" onchange="reloadCurrentMetaLevel()"
                             class="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
                     <div class="flex items-center gap-1.5">
                         <label class="text-xs text-gray-500">Al</label>
-                        <input type="date" id="campaigns-until" onchange="loadClienteCampaigns()"
+                        <input type="date" id="campaigns-until" onchange="reloadCurrentMetaLevel()"
                             class="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
-                    <button onclick="setCampaignsDateRange(7)" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">7g</button>
-                    <button onclick="setCampaignsDateRange(30)" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
-                    <button onclick="setCampaignsDateRange(90)" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
-                    <button onclick="loadClienteCampaigns()" class="ml-auto px-3 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded text-sm hover:bg-blue-100">Aggiorna</button>
+                    <button onclick="setCampaignsPreset('today')"     class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi</button>
+                    <button onclick="setCampaignsPreset('yesterday')" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Ieri</button>
+                    <button onclick="setCampaignsPreset('today_yesterday')" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi e ieri</button>
+                    <button onclick="setCampaignsPreset(7)"  class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">7g</button>
+                    <button onclick="setCampaignsPreset(30)" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
+                    <button onclick="setCampaignsPreset(90)" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
+                    <label class="flex items-center gap-1.5 ml-2 text-sm text-gray-700 cursor-pointer select-none">
+                        <input type="checkbox" id="campaigns-only-active" onchange="renderCurrentMetaLevel()" class="rounded">
+                        Solo attive
+                    </label>
+                    <button onclick="reloadCurrentMetaLevel()" class="ml-auto px-3 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded text-sm hover:bg-blue-100">Aggiorna</button>
                 </div>
                 <div id="campaigns-list" class="text-sm text-gray-400 text-center py-8">Caricamento campagne…</div>
             </div>
@@ -3167,144 +3179,233 @@ function renderMetaStatus(c) {
     }
 }
 
-// ---- CAMPAGNE PUBBLICITARIE ----
+// ---- CAMPAGNE PUBBLICITARIE (drill-down: campaigns → adsets → ads) ----
+// Solo lettura: i toggle sono visuali, niente scrittura su Facebook.
+let metaLevel = 'campaigns';                 // 'campaigns' | 'adsets' | 'ads'
+let metaContext = { campaignId: null, campaignName: null, adsetId: null, adsetName: null };
+let metaData = { items: [], currency: 'EUR' };  // ultimi dati caricati per il livello corrente
+let metaAccountCurrency = 'EUR';                // currency cacheata dal livello campaigns (per adsets/ads)
+
 function initCampaignsDateRange() {
-    // Solo la prima volta: imposta default ultimi 30 giorni
     const since = document.getElementById('campaigns-since');
     const until = document.getElementById('campaigns-until');
     if (since.value && until.value) return;
-    setCampaignsDateRange(30);
+    setCampaignsPreset(30);
 }
 
-function setCampaignsDateRange(days) {
+function setCampaignsPreset(preset) {
     const today = new Date();
-    const start = new Date();
-    start.setDate(today.getDate() - days + 1);
+    let start, end;
+    if (preset === 'today') {
+        start = today; end = today;
+    } else if (preset === 'yesterday') {
+        const y = new Date(); y.setDate(today.getDate() - 1);
+        start = y; end = y;
+    } else if (preset === 'today_yesterday') {
+        const y = new Date(); y.setDate(today.getDate() - 1);
+        start = y; end = today;
+    } else {
+        // numero di giorni (es. 7, 30, 90)
+        start = new Date(); start.setDate(today.getDate() - preset + 1);
+        end = today;
+    }
     const fmt = d => d.toISOString().slice(0, 10);
     document.getElementById('campaigns-since').value = fmt(start);
-    document.getElementById('campaigns-until').value = fmt(today);
-    loadClienteCampaigns();
+    document.getElementById('campaigns-until').value = fmt(end);
+    reloadCurrentMetaLevel();
 }
 
-async function loadClienteCampaigns() {
-    const c = clientiList.find(x => x.id === editingClienteId);
-    if (!c || !c.metaAdAccountId) return;
-
+function getDateRange() {
     const since = document.getElementById('campaigns-since').value;
     const until = document.getElementById('campaigns-until').value;
-    if (!since || !until) return;
-    if (since > until) { alert("La data 'Dal' non può essere successiva a 'Al'."); return; }
+    if (!since || !until) return null;
+    if (since > until) { alert("La data 'Dal' non può essere successiva a 'Al'."); return null; }
+    return { since, until };
+}
+
+// Carica i campaigns al livello root (chiamato da renderMetaStatus)
+async function loadClienteCampaigns() {
+    metaLevel = 'campaigns';
+    metaContext = { campaignId: null, campaignName: null, adsetId: null, adsetName: null };
+    await reloadCurrentMetaLevel();
+}
+
+// Ricarica il livello attualmente visualizzato (cambia date / clic Aggiorna)
+async function reloadCurrentMetaLevel() {
+    const c = clientiList.find(x => x.id === editingClienteId);
+    if (!c || !c.metaAdAccountId) return;
+    const range = getDateRange();
+    if (!range) return;
 
     const listEl = document.getElementById('campaigns-list');
-    listEl.innerHTML = '<p class="text-sm text-gray-400 text-center py-8">Caricamento campagne…</p>';
+    listEl.innerHTML = '<p class="text-sm text-gray-400 text-center py-8">Caricamento…</p>';
+
+    let url;
+    if (metaLevel === 'campaigns') {
+        url = `${API_BASE}/meta/adaccounts/${encodeURIComponent(c.metaAdAccountId)}/campaigns?since=${range.since}&until=${range.until}`;
+    } else if (metaLevel === 'adsets') {
+        url = `${API_BASE}/meta/campaigns/${encodeURIComponent(metaContext.campaignId)}/adsets?since=${range.since}&until=${range.until}`;
+    } else {
+        url = `${API_BASE}/meta/adsets/${encodeURIComponent(metaContext.adsetId)}/ads?since=${range.since}&until=${range.until}`;
+    }
 
     try {
-        const url = `${API_BASE}/meta/adaccounts/${encodeURIComponent(c.metaAdAccountId)}/campaigns?since=${since}&until=${until}`;
         const resp = await fetch(url);
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
             throw new Error(err.error || 'Errore ' + resp.status);
         }
         const data = await resp.json();
-        renderCampaigns(data.campaigns || [], data.currency || 'EUR');
+        const key = metaLevel; // 'campaigns' | 'adsets' | 'ads'
+        // Currency arriva solo al livello campaigns (dall'ad account); per adsets/ads riusiamo quella cacheata
+        if (metaLevel === 'campaigns' && data.currency) metaAccountCurrency = data.currency;
+        metaData = { items: data[key] || [], currency: metaAccountCurrency };
+        renderCurrentMetaLevel();
     } catch(e) {
+        metaData = { items: [], currency: metaAccountCurrency };
         listEl.innerHTML = `<p class="text-sm text-red-600 text-center py-6">Errore: ${escHtml(e.message)}</p>`;
+        renderBreadcrumb();
     }
 }
 
-function renderCampaigns(campaigns, currency) {
-    const listEl = document.getElementById('campaigns-list');
-    if (!campaigns.length) {
-        listEl.innerHTML = '<p class="text-sm text-gray-400 text-center py-8">Nessuna campagna trovata nel periodo selezionato.</p>';
+function renderBreadcrumb() {
+    const bc = document.getElementById('campaigns-breadcrumb');
+    if (metaLevel === 'campaigns') {
+        bc.style.display = 'none';
+        bc.innerHTML = '';
         return;
     }
+    bc.style.display = '';
+    const parts = [`<a class="text-blue-600 hover:underline cursor-pointer" onclick="metaBackTo('campaigns')">Campagne</a>`];
+    if (metaContext.campaignName) {
+        if (metaLevel === 'ads') {
+            parts.push(`<a class="text-blue-600 hover:underline cursor-pointer" onclick="metaBackTo('adsets')">${escHtml(metaContext.campaignName)}</a>`);
+            parts.push(`<span class="text-gray-700 font-medium">${escHtml(metaContext.adsetName || '')}</span>`);
+        } else {
+            parts.push(`<span class="text-gray-700 font-medium">${escHtml(metaContext.campaignName)}</span>`);
+        }
+    }
+    bc.innerHTML = `
+        <div class="flex items-center gap-2">
+            <button onclick="metaGoBack()" class="text-blue-600 hover:underline text-sm flex items-center gap-1">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                Indietro
+            </button>
+            <span class="text-gray-400">|</span>
+            <div class="flex items-center gap-1.5 text-sm text-gray-500">
+                ${parts.join('<span class="text-gray-400 mx-1">/</span>')}
+            </div>
+        </div>`;
+}
+
+function metaGoBack() {
+    if (metaLevel === 'ads') metaBackTo('adsets');
+    else if (metaLevel === 'adsets') metaBackTo('campaigns');
+}
+
+async function metaBackTo(level) {
+    if (level === 'campaigns') {
+        metaLevel = 'campaigns';
+        metaContext = { campaignId: null, campaignName: null, adsetId: null, adsetName: null };
+    } else if (level === 'adsets') {
+        metaLevel = 'adsets';
+        metaContext.adsetId = null;
+        metaContext.adsetName = null;
+    }
+    await reloadCurrentMetaLevel();
+}
+
+async function drillToAdsets(campaignId, campaignName) {
+    metaLevel = 'adsets';
+    metaContext = { campaignId, campaignName, adsetId: null, adsetName: null };
+    await reloadCurrentMetaLevel();
+}
+
+async function drillToAds(adsetId, adsetName) {
+    metaLevel = 'ads';
+    metaContext.adsetId = adsetId;
+    metaContext.adsetName = adsetName;
+    await reloadCurrentMetaLevel();
+}
+
+// Render del livello corrente usando metaData + filtro "solo attive"
+function renderCurrentMetaLevel() {
+    renderBreadcrumb();
+    const listEl = document.getElementById('campaigns-list');
+    const currency = metaData.currency;
+    const onlyActive = document.getElementById('campaigns-only-active')?.checked;
+    let items = metaData.items || [];
+    if (onlyActive) items = items.filter(x => x.status === 'ACTIVE');
+
+    if (!items.length) {
+        const empty = onlyActive ? 'Nessun elemento attivo nel periodo selezionato.' : 'Nessun dato nel periodo selezionato.';
+        listEl.innerHTML = `<p class="text-sm text-gray-400 text-center py-8">${empty}</p>`;
+        return;
+    }
+
     const fmtMoney = v => (v == null) ? '—' : new Intl.NumberFormat('it-IT', { style: 'currency', currency, maximumFractionDigits: 2 }).format(v);
     const fmtNum   = v => new Intl.NumberFormat('it-IT').format(v || 0);
     const fmtPct   = v => (v || 0).toFixed(2).replace('.', ',') + '%';
 
+    const showBudget = metaLevel !== 'ads';
+    const colsHeader = `
+        <th class="py-2.5 px-3 font-medium text-gray-600 w-16">Stato</th>
+        <th class="py-2.5 px-3 font-medium text-gray-600">Nome</th>
+        ${showBudget ? '<th class="py-2.5 px-3 font-medium text-gray-600 text-right">Budget/g</th>' : ''}
+        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Click</th>
+        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">CTR</th>
+        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Risultati</th>
+    `;
+
+    const rows = items.map(item => {
+        const active = item.status === 'ACTIVE';
+        const issue  = item.effectiveStatus && item.effectiveStatus !== item.status
+            && !['ACTIVE','PAUSED','ARCHIVED','DELETED'].includes(item.effectiveStatus);
+
+        // Click sul nome: drill-down (solo per campaigns e adsets, gli ads sono foglie)
+        let onClick = '';
+        let nameClass = 'font-medium text-gray-900';
+        if (metaLevel === 'campaigns') {
+            onClick = `onclick="drillToAdsets('${escHtml(item.id)}', '${escHtml(item.name).replace(/'/g,'&#39;')}')"`;
+            nameClass += ' cursor-pointer hover:text-blue-700';
+        } else if (metaLevel === 'adsets') {
+            onClick = `onclick="drillToAds('${escHtml(item.id)}', '${escHtml(item.name).replace(/'/g,'&#39;')}')"`;
+            nameClass += ' cursor-pointer hover:text-blue-700';
+        }
+
+        return `
+        <tr ${onClick} class="${onClick ? 'hover:bg-gray-50' : ''}">
+            <td class="py-3 px-3">
+                <span class="relative inline-flex h-6 w-11 items-center rounded-full ${active ? 'bg-green-500' : 'bg-gray-300'}"
+                      title="Stato corrente (sola visualizzazione)">
+                    <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow ${active ? 'translate-x-6' : 'translate-x-1'}"></span>
+                </span>
+            </td>
+            <td class="py-3 px-3">
+                <p class="${nameClass} truncate max-w-md" title="${escHtml(item.name)}">${escHtml(item.name)}</p>
+                ${issue ? `<p class="text-xs text-yellow-700 mt-0.5">⚠ ${escHtml(item.effectiveStatus)}</p>` : ''}
+            </td>
+            ${showBudget ? `<td class="py-3 px-3 text-right text-gray-700">${fmtMoney(item.dailyBudget)}</td>` : ''}
+            <td class="py-3 px-3 text-right text-gray-700">${fmtNum(item.clicks)}</td>
+            <td class="py-3 px-3 text-right text-gray-700">${fmtPct(item.ctr)}</td>
+            <td class="py-3 px-3 text-right font-semibold text-gray-900">${fmtNum(item.leads)}</td>
+        </tr>`;
+    }).join('');
+
+    const levelLabel = { campaigns: 'campagne', adsets: 'ad set', ads: 'annunci' }[metaLevel];
+    const total = (metaData.items || []).length;
+    const filterNote = onlyActive ? ` di ${total}` : '';
     listEl.innerHTML = `
         <div class="overflow-x-auto border border-gray-200 rounded-lg">
             <table class="w-full text-sm">
-                <thead class="bg-gray-50 border-b border-gray-200">
-                    <tr class="text-left">
-                        <th class="py-2.5 px-3 font-medium text-gray-600 w-16">On/Off</th>
-                        <th class="py-2.5 px-3 font-medium text-gray-600">Nome campagna</th>
-                        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Budget/g</th>
-                        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Click</th>
-                        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">CTR</th>
-                        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Risultati</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                    ${campaigns.map(c => {
-                        const active = c.status === 'ACTIVE';
-                        const issue  = c.effectiveStatus && c.effectiveStatus !== c.status
-                            && !['ACTIVE','PAUSED','ARCHIVED','DELETED'].includes(c.effectiveStatus);
-                        return `
-                        <tr data-campaign-id="${escHtml(c.id)}">
-                            <td class="py-3 px-3">
-                                <button onclick="toggleCampaign('${escHtml(c.id)}')"
-                                        id="toggle-${escHtml(c.id)}"
-                                        class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${active ? 'bg-green-500' : 'bg-gray-300'}"
-                                        title="${active ? 'Attiva — clicca per mettere in pausa' : 'In pausa — clicca per attivare'}">
-                                    <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${active ? 'translate-x-6' : 'translate-x-1'}"></span>
-                                </button>
-                            </td>
-                            <td class="py-3 px-3">
-                                <p class="font-medium text-gray-900 truncate max-w-md" title="${escHtml(c.name)}">${escHtml(c.name)}</p>
-                                ${issue ? `<p class="text-xs text-yellow-700 mt-0.5">⚠ ${escHtml(c.effectiveStatus)}</p>` : ''}
-                            </td>
-                            <td class="py-3 px-3 text-right text-gray-700">${fmtMoney(c.dailyBudget)}</td>
-                            <td class="py-3 px-3 text-right text-gray-700">${fmtNum(c.clicks)}</td>
-                            <td class="py-3 px-3 text-right text-gray-700">${fmtPct(c.ctr)}</td>
-                            <td class="py-3 px-3 text-right font-semibold text-gray-900">${fmtNum(c.leads)}</td>
-                        </tr>`;
-                    }).join('')}
-                </tbody>
+                <thead class="bg-gray-50 border-b border-gray-200"><tr class="text-left">${colsHeader}</tr></thead>
+                <tbody class="divide-y divide-gray-100">${rows}</tbody>
             </table>
         </div>
-        <p class="text-xs text-gray-400 mt-2 text-center">${campaigns.length} campagne · valuta ${escHtml(currency)} · "Risultati" = contatti dal modulo Lead Ads</p>
+        <p class="text-xs text-gray-400 mt-2 text-center">
+            ${items.length}${filterNote} ${escHtml(levelLabel)} · valuta ${escHtml(currency)} · "Risultati" = contatti dal modulo Lead Ads · Sola lettura
+        </p>
     `;
-}
-
-async function toggleCampaign(campaignId) {
-    const btn = document.getElementById('toggle-' + campaignId);
-    if (!btn) return;
-    const wasActive = btn.classList.contains('bg-green-500');
-    const newStatus = wasActive ? 'PAUSED' : 'ACTIVE';
-
-    // Optimistic UI
-    setToggleVisual(btn, !wasActive);
-    btn.disabled = true;
-
-    try {
-        const resp = await fetch(`${API_BASE}/meta/campaigns/${encodeURIComponent(campaignId)}/status`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: newStatus }),
-        });
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            throw new Error(err.error || 'Errore ' + resp.status);
-        }
-    } catch(e) {
-        // Rollback
-        setToggleVisual(btn, wasActive);
-        alert('Errore aggiornamento campagna: ' + e.message);
-    } finally {
-        btn.disabled = false;
-    }
-}
-
-function setToggleVisual(btn, active) {
-    btn.classList.toggle('bg-green-500', active);
-    btn.classList.toggle('bg-gray-300', !active);
-    const knob = btn.querySelector('span');
-    if (knob) {
-        knob.classList.toggle('translate-x-6', active);
-        knob.classList.toggle('translate-x-1', !active);
-    }
-    btn.title = active ? 'Attiva — clicca per mettere in pausa' : 'In pausa — clicca per attivare';
 }
 
 function backToClienti() {

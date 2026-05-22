@@ -863,7 +863,7 @@
 <!-- PAGE: VIDEO DETAIL (pagina dedicata per video completato)   -->
 <!-- ============================================================ -->
 <div id="page-video-detail" class="page">
-    <main class="max-w-6xl mx-auto px-6 py-6">
+    <main class="max-w-screen-2xl mx-auto px-6 py-6">
         <!-- Top bar: solo torna indietro -->
         <div class="flex items-center mb-6">
             <button onclick="backToLibreria()" class="text-sm text-blue-600 hover:underline flex items-center gap-1">
@@ -976,7 +976,7 @@
 <!-- PAGE: DETTAGLIO CLIENTE                                      -->
 <!-- ============================================================ -->
 <div id="page-cliente-detail" class="page">
-    <main class="max-w-6xl mx-auto px-6 py-6">
+    <main class="max-w-screen-2xl mx-auto px-6 py-6">
         <!-- Top bar -->
         <div class="flex items-center mb-6">
             <button onclick="backToClienti()" class="text-sm text-blue-600 hover:underline flex items-center gap-1">
@@ -3433,7 +3433,7 @@ function renderCurrentMetaLevel() {
         if (metaLevel === 'campaigns' && item.libraryStatus) {
             const btnBase = 'px-2 py-0.5 text-[11px] font-medium rounded border transition cursor-not-allowed';
             if (item.libraryStatus === 'pending') {
-                libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-red-50 text-red-700 border border-red-200 rounded"><span class="w-1.5 h-1.5 bg-red-500 rounded-full"></span>Nuova</span>`;
+                // Niente badge: la presenza dei 2 bottoni "Collega + Ignora" e' gia' indicatore
                 libraryActions = `
                     <button class="${btnBase} text-blue-700 border-blue-200 bg-blue-50 opacity-60" disabled title="Disponibile in Step 3" onclick="event.stopPropagation();">Collega</button>
                     <button class="${btnBase} text-gray-700 border-gray-200 bg-gray-50 opacity-60 ml-1" disabled title="Disponibile in Step 2" onclick="event.stopPropagation();">Ignora</button>`;

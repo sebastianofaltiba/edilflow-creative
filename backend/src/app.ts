@@ -14,7 +14,7 @@ const app = express();
 const isDev = process.env.NODE_ENV !== "production";
 app.use(cors({
   origin: isDev ? true : (process.env.CORS_ORIGIN || "http://localhost:3000"),
-  methods: ["GET", "POST", "PUT", "DELETE"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
 }));
 app.use(express.json({ limit: "2mb" }));
 

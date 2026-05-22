@@ -3431,20 +3431,23 @@ function renderCurrentMetaLevel() {
         let libraryActions = '';
         let rowOpacity = '';
         if (metaLevel === 'campaigns' && item.libraryStatus) {
-            const btnBase = 'px-2 py-0.5 text-[11px] font-medium rounded border transition cursor-not-allowed';
+            const btnActive   = 'px-2 py-0.5 text-[11px] font-medium rounded border transition cursor-pointer';
+            const btnDisabled = 'px-2 py-0.5 text-[11px] font-medium rounded border transition cursor-not-allowed opacity-60';
+            const cid = escHtml(item.id);
             if (item.libraryStatus === 'pending') {
-                // Niente badge: la presenza dei 2 bottoni "Collega + Ignora" e' gia' indicatore
+                // Collega ancora disabilitato (Step 3). Ignora ATTIVO.
                 libraryActions = `
-                    <button class="${btnBase} text-blue-700 border-blue-200 bg-blue-50 opacity-60" disabled title="Disponibile in Step 3" onclick="event.stopPropagation();">Collega</button>
-                    <button class="${btnBase} text-gray-700 border-gray-200 bg-gray-50 opacity-60 ml-1" disabled title="Disponibile in Step 2" onclick="event.stopPropagation();">Ignora</button>`;
+                    <button class="${btnDisabled} text-blue-700 border-blue-200 bg-blue-50" disabled title="Disponibile in Step 3" onclick="event.stopPropagation();">Collega</button>
+                    <button class="${btnActive} text-gray-700 border-gray-300 bg-white hover:bg-gray-100 ml-1" onclick="event.stopPropagation(); setCampaignDecision('${cid}','ignored')">Ignora</button>`;
             } else if (item.libraryStatus === 'linked') {
                 const vname = item.libraryVideoName ? escHtml(item.libraryVideoName) : 'libreria';
                 libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-green-50 text-green-700 border border-green-200 rounded" title="Collegata a: ${vname}">✓ Linkata: ${vname}</span>`;
-                libraryActions = `<button class="${btnBase} text-gray-700 border-gray-200 bg-gray-50 opacity-60" disabled title="Disponibile in Step 5" onclick="event.stopPropagation();">Scollega</button>`;
+                libraryActions = `<button class="${btnDisabled} text-gray-700 border-gray-200 bg-gray-50" disabled title="Disponibile in Step 5" onclick="event.stopPropagation();">Scollega</button>`;
             } else if (item.libraryStatus === 'ignored') {
                 libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 rounded">⊘ Ignorata</span>`;
                 rowOpacity = ' opacity-60';
-                libraryActions = `<button class="${btnBase} text-blue-700 border-blue-200 bg-blue-50 opacity-60" disabled title="Disponibile in Step 3" onclick="event.stopPropagation();">Collega</button>`;
+                // Collega su una ignorata = riprendi -> torna a pending
+                libraryActions = `<button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); setCampaignDecision('${cid}','pending')">Collega</button>`;
             }
         }
 
@@ -3494,6 +3497,40 @@ function renderCurrentMetaLevel() {
             ${items.length}${filterNote} ${escHtml(levelLabel)} · valuta ${escHtml(currency)} · "Risultati" = contatti dal modulo Lead Ads · Sola lettura
         </p>
     `;
+}
+
+// Cambia la decisione utente su una campagna (Ignora / Riprendi).
+// Update ottimistico + rollback in caso di errore.
+async function setCampaignDecision(fbCampaignId, newStatus) {
+    const item = (metaData.items || []).find(x => x.id === fbCampaignId);
+    if (!item) return;
+    const previousStatus = item.libraryStatus;
+    // Optimistic
+    item.libraryStatus = newStatus;
+    if (newStatus === 'pending') { item.libraryVideoId = null; item.libraryVideoName = null; }
+    renderCurrentMetaLevel();
+
+    try {
+        const resp = await fetch(`${API_BASE}/meta/campaign-link/${encodeURIComponent(fbCampaignId)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: newStatus }),
+        });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            throw new Error(err.error || 'Errore ' + resp.status);
+        }
+        // Refresh /clienti per aggiornare pallini globali (nav + lista clienti)
+        try {
+            const r = await fetch(API_BASE + '/clienti');
+            if (r.ok) { clientiList = await r.json(); updateClientiNavDot(); }
+        } catch(_) {}
+    } catch(e) {
+        // Rollback
+        item.libraryStatus = previousStatus;
+        renderCurrentMetaLevel();
+        alert('Errore aggiornamento campagna: ' + e.message);
+    }
 }
 
 // Wrapper sicuro: usa l'item da metaData (no problemi di escape con nomi/URL)

@@ -446,4 +446,48 @@ router.get("/videos/:videoId/source", async (req: Request, res: Response): Promi
   }
 });
 
+/**
+ * PATCH /api/meta/campaign-link/:fbCampaignId
+ * Body: { status: "pending" | "ignored" }   (linked arriva in Step 3+ via altro endpoint)
+ * Cambia lo stato della decisione utente sulla campagna FB.
+ */
+router.patch("/campaign-link/:fbCampaignId", async (req: Request, res: Response): Promise<void> => {
+  const { fbCampaignId } = req.params;
+  if (!/^\d+$/.test(fbCampaignId)) {
+    res.status(400).json({ error: "fbCampaignId non valido" });
+    return;
+  }
+  const { status } = req.body || {};
+  if (status !== "pending" && status !== "ignored") {
+    res.status(400).json({ error: "status ammessi in questo endpoint: 'pending' | 'ignored'" });
+    return;
+  }
+
+  try {
+    const existing = await prisma.metaCampaignLink.findUnique({ where: { fbCampaignId } });
+    if (!existing) {
+      res.status(404).json({ error: "Campagna non sincronizzata (apri prima la scheda cliente)" });
+      return;
+    }
+    const updated = await prisma.metaCampaignLink.update({
+      where: { fbCampaignId },
+      data: {
+        status,
+        decidedAt: status === "pending" ? null : new Date(),
+        // Riprendendo (pending) azzeriamo eventuale collegamento precedente
+        ...(status === "pending" ? { videoId: null, principalFbAdId: null } : {}),
+      },
+    });
+    res.json({
+      fbCampaignId: updated.fbCampaignId,
+      status: updated.status,
+      videoId: updated.videoId,
+      decidedAt: updated.decidedAt,
+    });
+  } catch (e) {
+    console.error("PATCH campaign-link error:", e);
+    res.status(500).json({ error: "Errore aggiornamento stato campagna" });
+  }
+});
+
 export default router;

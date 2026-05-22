@@ -4,6 +4,21 @@ const router = Router();
 
 const GRAPH_VERSION = "v25.0";
 
+function requireToken(res: Response): string | null {
+  const token = process.env.META_ACCESS_TOKEN;
+  if (!token) {
+    res.status(503).json({
+      error: "META_ACCESS_TOKEN non configurato in .env — l'integrazione Facebook non è ancora attiva.",
+    });
+    return null;
+  }
+  return token;
+}
+
+function fbErrorMessage(json: any, status: number): string {
+  return `Facebook: ${json?.error?.message || `Errore Graph API (${status})`}`;
+}
+
 /**
  * GET /api/meta/adaccounts
  * Restituisce gli ad account accessibili con il token utente configurato in .env.
@@ -15,13 +30,8 @@ const GRAPH_VERSION = "v25.0";
  * gestito dal frontend (mostra "Integrazione non ancora configurata").
  */
 router.get("/adaccounts", async (_req: Request, res: Response): Promise<void> => {
-  const token = process.env.META_ACCESS_TOKEN;
-  if (!token) {
-    res.status(503).json({
-      error: "META_ACCESS_TOKEN non configurato in .env — l'integrazione Facebook non è ancora attiva.",
-    });
-    return;
-  }
+  const token = requireToken(res);
+  if (!token) return;
 
   try {
     const fields = "id,name,account_status,business{id,name},currency,timezone_name";
@@ -31,8 +41,7 @@ router.get("/adaccounts", async (_req: Request, res: Response): Promise<void> =>
     const json: any = await fbRes.json();
 
     if (!fbRes.ok || json.error) {
-      const msg = json?.error?.message || `Errore Graph API (${fbRes.status})`;
-      res.status(502).json({ error: `Facebook: ${msg}` });
+      res.status(502).json({ error: fbErrorMessage(json, fbRes.status) });
       return;
     }
 
@@ -46,6 +55,123 @@ router.get("/adaccounts", async (_req: Request, res: Response): Promise<void> =>
   } catch (e) {
     console.error("Meta adaccounts error:", e);
     res.status(500).json({ error: "Errore nella chiamata a Facebook Graph API" });
+  }
+});
+
+/**
+ * GET /api/meta/adaccounts/:adAccountId/campaigns?since=YYYY-MM-DD&until=YYYY-MM-DD
+ * Restituisce le campagne di un ad account con insights aggregati nel periodo.
+ *
+ * Risposta:
+ *   { currency: "EUR", campaigns: [{ id, name, status, effective_status, dailyBudget, clicks, ctr, spend, leads }] }
+ *
+ * - dailyBudget e spend sono in unità di valuta (es. EUR), già divisi per 100
+ * - leads = somma azioni di tipo "lead" (form contatto FB) nel periodo
+ */
+router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Response): Promise<void> => {
+  const token = requireToken(res);
+  if (!token) return;
+
+  const { adAccountId } = req.params;
+  if (!/^act_\d+$/.test(adAccountId)) {
+    res.status(400).json({ error: "Ad account ID non valido (atteso formato act_XXXX)" });
+    return;
+  }
+
+  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+  const since = String(req.query.since || "");
+  const until = String(req.query.until || "");
+  if (!dateRegex.test(since) || !dateRegex.test(until)) {
+    res.status(400).json({ error: "Parametri 'since' e 'until' devono essere YYYY-MM-DD" });
+    return;
+  }
+  if (since > until) {
+    res.status(400).json({ error: "'since' non può essere successivo a 'until'" });
+    return;
+  }
+
+  try {
+    const timeRange = JSON.stringify({ since, until });
+    // Field expansion: in una sola chiamata prendiamo currency + lista campagne + insights per ognuna
+    const fields = `currency,campaigns.limit(100){id,name,status,effective_status,daily_budget,insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${adAccountId}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`;
+
+    const fbRes = await fetch(url);
+    const json: any = await fbRes.json();
+    if (!fbRes.ok || json.error) {
+      res.status(502).json({ error: fbErrorMessage(json, fbRes.status) });
+      return;
+    }
+
+    const currency: string = json.currency || "EUR";
+    const rawCampaigns: any[] = json.campaigns?.data || [];
+
+    const campaigns = rawCampaigns.map(c => {
+      const stats = c.insights?.data?.[0] || {};
+      const leadAction = Array.isArray(stats.actions)
+        ? stats.actions.find((a: any) => a.action_type === "lead")
+        : null;
+      return {
+        id: c.id,
+        name: c.name,
+        status: c.status,
+        effectiveStatus: c.effective_status,
+        dailyBudget: c.daily_budget != null ? Number(c.daily_budget) / 100 : null,
+        clicks: stats.clicks != null ? Number(stats.clicks) : 0,
+        ctr: stats.ctr != null ? Number(stats.ctr) : 0,
+        spend: stats.spend != null ? Number(stats.spend) : 0,
+        leads: leadAction ? Number(leadAction.value) : 0,
+      };
+    });
+
+    // Ordina: prima ATTIVE, poi per nome
+    campaigns.sort((a, b) => {
+      const aActive = a.status === "ACTIVE" ? 0 : 1;
+      const bActive = b.status === "ACTIVE" ? 0 : 1;
+      if (aActive !== bActive) return aActive - bActive;
+      return (a.name || "").localeCompare(b.name || "", "it", { sensitivity: "base" });
+    });
+
+    res.json({ currency, campaigns });
+  } catch (e) {
+    console.error("Meta campaigns error:", e);
+    res.status(500).json({ error: "Errore nella chiamata a Facebook Graph API" });
+  }
+});
+
+/**
+ * POST /api/meta/campaigns/:campaignId/status
+ * Body: { status: "ACTIVE" | "PAUSED" }
+ * Accende o spegne una campagna FB.
+ */
+router.post("/campaigns/:campaignId/status", async (req: Request, res: Response): Promise<void> => {
+  const token = requireToken(res);
+  if (!token) return;
+
+  const { campaignId } = req.params;
+  if (!/^\d+$/.test(campaignId)) {
+    res.status(400).json({ error: "Campaign ID non valido" });
+    return;
+  }
+
+  const { status } = req.body || {};
+  if (status !== "ACTIVE" && status !== "PAUSED") {
+    res.status(400).json({ error: "status deve essere 'ACTIVE' o 'PAUSED'" });
+    return;
+  }
+
+  try {
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${campaignId}?status=${status}&access_token=${encodeURIComponent(token)}`;
+    const fbRes = await fetch(url, { method: "POST" });
+    const json: any = await fbRes.json();
+    if (!fbRes.ok || json.error) {
+      res.status(502).json({ error: fbErrorMessage(json, fbRes.status) });
+      return;
+    }
+    res.json({ success: true, status });
+  } catch (e) {
+    console.error("Meta toggle campaign error:", e);
+    res.status(500).json({ error: "Errore aggiornamento stato campagna" });
   }
 });
 

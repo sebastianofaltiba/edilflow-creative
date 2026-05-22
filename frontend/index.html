@@ -3437,7 +3437,7 @@ function renderCurrentMetaLevel() {
             if (item.libraryStatus === 'pending') {
                 // Collega ancora disabilitato (Step 3). Ignora ATTIVO.
                 libraryActions = `
-                    <button class="${btnDisabled} text-blue-700 border-blue-200 bg-blue-50" disabled title="Disponibile in Step 3" onclick="event.stopPropagation();">Collega</button>
+                    <button class="${btnDisabled} text-blue-700 border-blue-200 bg-blue-50" disabled title="Disponibile in Step 3" onclick="event.stopPropagation();">Sincronizza</button>
                     <button class="${btnActive} text-gray-700 border-gray-300 bg-white hover:bg-gray-100 ml-1" onclick="event.stopPropagation(); setCampaignDecision('${cid}','ignored')">Ignora</button>`;
             } else if (item.libraryStatus === 'linked') {
                 const vname = item.libraryVideoName ? escHtml(item.libraryVideoName) : 'libreria';
@@ -3447,7 +3447,7 @@ function renderCurrentMetaLevel() {
                 libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 rounded">⊘ Ignorata</span>`;
                 rowOpacity = ' opacity-60';
                 // Collega su una ignorata = riprendi -> torna a pending
-                libraryActions = `<button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); setCampaignDecision('${cid}','pending')">Collega</button>`;
+                libraryActions = `<button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); setCampaignDecision('${cid}','pending')">Sincronizza</button>`;
             }
         }
 

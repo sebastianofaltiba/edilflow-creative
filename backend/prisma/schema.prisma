@@ -26,9 +26,11 @@ model Video {
   seasonality     String[]
   status          String   @default("analyzing") // analyzing | pending_review | completed | analysis_failed
   analysisData    Json?
+  metaFbVideoId   String?  @unique   // ID FB del video se importato da Facebook (anti-duplicato re-import)
   actors          VideoActor[]
   clients         VideoClient[]
   kpis            KPI[]
+  metaAdLinks     MetaAdLink[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
@@ -74,7 +76,28 @@ model Client {
   geoZoneId         String?
   videos            VideoClient[]
   kpis              KPI[]
+  metaAdLinks       MetaAdLink[]
   createdAt         DateTime @default(now())
+}
+
+/// Collegamento tra un Ad Facebook e (eventualmente) un Video della libreria EdilFlow.
+/// L'utente decide ad ad ad se collegarlo (status=linked + videoId) o ignorarlo.
+/// Finche' non decide, lo stato resta "pending".
+model MetaAdLink {
+  id           String   @id @default(uuid())
+  fbAdId       String   @unique
+  fbAdName     String
+  fbAdsetId    String
+  fbCampaignId String
+  client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId     String
+  video        Video?   @relation(fields: [videoId], references: [id])
+  videoId      String?
+  status       String   @default("pending")  // pending | linked | ignored
+  firstSeenAt  DateTime @default(now())
+  linkedAt     DateTime?
+
+  @@index([clientId, status])
 }
 
 model GeoZone {

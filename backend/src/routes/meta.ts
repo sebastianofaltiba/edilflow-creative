@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import prisma from "../prisma.js";
 
 const router = Router();
 
@@ -279,7 +280,8 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
     // creative.video_id e' spesso il Reel pubblicato (no source). Per i DCT/Dynamic
     // il video sorgente VERO sta in object_story_spec.video_data.video_id, quello
     // SI compare in /advideos con source MP4 riproducibile.
-    const fields = `ads.limit(100){id,name,status,effective_status,creative{thumbnail_url,video_id,image_url,object_story_spec{video_data{video_id}}},insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
+    // campaign_id sull'adset ci serve per popolare MetaAdLink.fbCampaignId
+    const fields = `campaign_id,ads.limit(100){id,name,status,effective_status,creative{thumbnail_url,video_id,image_url,object_story_spec{video_data{video_id}}},insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
     const url = `https://graph.facebook.com/${GRAPH_VERSION}/${adsetId}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`;
 
     const fbRes = await fetch(url);
@@ -327,6 +329,43 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
       if (ax !== ay) return ax - ay;
       return (x.name || "").localeCompare(y.name || "", "it", { sensitivity: "base" });
     });
+
+    // SYNC silenzioso MetaAdLink: per ogni ad nuovo crea record "pending".
+    // Per gli ads gia' noti recupera lo status e l'eventuale videoId collegato.
+    const fbCampaignId: string | undefined = json.campaign_id;
+    if (/^act_\d+$/.test(adAccountId) && fbCampaignId) {
+      const client = await prisma.client.findUnique({ where: { metaAdAccountId: adAccountId } });
+      if (client) {
+        const fbAdIds = ads.map(a => a.id);
+        const existingLinks = await prisma.metaAdLink.findMany({ where: { fbAdId: { in: fbAdIds } } });
+        const existingById = new Map(existingLinks.map(l => [l.fbAdId, l]));
+        const newAdsToCreate = ads
+          .filter(a => !existingById.has(a.id))
+          .map(a => ({
+            fbAdId: a.id,
+            fbAdName: a.name || "",
+            fbAdsetId: adsetId,
+            fbCampaignId,
+            clientId: client.id,
+            status: "pending",
+          }));
+        if (newAdsToCreate.length) {
+          await prisma.metaAdLink.createMany({ data: newAdsToCreate, skipDuplicates: true });
+        }
+        // Allega libraryStatus + libraryVideoId a ogni ad nella risposta
+        const allLinks = await prisma.metaAdLink.findMany({
+          where: { fbAdId: { in: fbAdIds } },
+          select: { fbAdId: true, status: true, videoId: true, video: { select: { name: true } } },
+        });
+        const linkByAdId = new Map(allLinks.map(l => [l.fbAdId, l]));
+        for (const ad of ads) {
+          const link = linkByAdId.get(ad.id);
+          (ad as any).libraryStatus = link?.status || "pending";
+          (ad as any).libraryVideoId = link?.videoId || null;
+          (ad as any).libraryVideoName = link?.video?.name || null;
+        }
+      }
+    }
 
     res.json({ ads });
   } catch (e) {

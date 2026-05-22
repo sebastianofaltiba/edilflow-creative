@@ -240,7 +240,8 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
 
   try {
     const timeRange = JSON.stringify(range);
-    const fields = `ads.limit(100){id,name,status,effective_status,insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
+    // creative.video_id ci serve per riprodurre il video al click; thumbnail_url per la preview statica
+    const fields = `ads.limit(100){id,name,status,effective_status,creative{thumbnail_url,video_id,image_url},insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
     const url = `https://graph.facebook.com/${GRAPH_VERSION}/${adsetId}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`;
 
     const fbRes = await fetch(url);
@@ -256,6 +257,8 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
       name: a.name,
       status: a.status,
       effectiveStatus: a.effective_status,
+      thumbnailUrl: a.creative?.thumbnail_url || a.creative?.image_url || null,
+      videoId: a.creative?.video_id || null,
       ...extractStats(a),
     }));
     ads.sort((x, y) => {
@@ -269,6 +272,59 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
   } catch (e) {
     console.error("Meta ads error:", e);
     res.status(500).json({ error: "Errore nel recupero ads" });
+  }
+});
+
+/**
+ * GET /api/meta/videos/:videoId/source
+ * Restituisce la URL diretta MP4 del video (link temporaneo firmato da Facebook).
+ * Usato dal frontend per riprodurre il video nell'anteprima ad.
+ */
+router.get("/videos/:videoId/source", async (req: Request, res: Response): Promise<void> => {
+  const token = requireToken(res);
+  if (!token) return;
+  const { videoId } = req.params;
+  if (!/^\d+$/.test(videoId)) {
+    res.status(400).json({ error: "Video ID non valido" });
+    return;
+  }
+
+  try {
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${videoId}?fields=source,picture,permalink_url,embed_html,embeddable&access_token=${encodeURIComponent(token)}`;
+    const fbRes = await fetch(url);
+    const json: any = await fbRes.json();
+    if (!fbRes.ok || json.error) {
+      res.status(502).json({ error: fbErrorMessage(json, fbRes.status) });
+      return;
+    }
+
+    // Per i Reel/alcuni video Ads FB non espone "source" MP4 diretto,
+    // ma fornisce embed_html con un iframe del player plugins/video.php.
+    // Estraiamo l'URL src dall'embed_html cosi' il frontend puo' costruire un iframe pulito.
+    let embedSrc: string | null = null;
+    if (typeof json.embed_html === "string") {
+      const match = json.embed_html.match(/src="([^"]+)"/);
+      if (match) embedSrc = match[1].replace(/&amp;/g, "&");
+    }
+
+    // I Reel pubblicitari hanno permalink "/reel/..." e Facebook NON consente
+    // di embedarli via iframe (anche se embeddable=true): il player risponde
+    // "Non disponibile". In questi casi il frontend mostra solo la thumbnail
+    // con un bottone "Guarda su Facebook" verso il permalink.
+    const permalinkUrl: string | null = json.permalink_url || null;
+    const isReel = !!permalinkUrl && permalinkUrl.startsWith("/reel/");
+
+    res.json({
+      source: json.source || null,
+      picture: json.picture || null,
+      permalinkUrl,
+      embedSrc: isReel ? null : embedSrc,  // disabilita embed per i Reel
+      isReel,
+      embeddable: json.embeddable !== false,
+    });
+  } catch (e) {
+    console.error("Meta video source error:", e);
+    res.status(500).json({ error: "Errore nel recupero del video" });
   }
 });
 

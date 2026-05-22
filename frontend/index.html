@@ -3352,9 +3352,11 @@ function renderCurrentMetaLevel() {
         <th class="py-2.5 px-3 font-medium text-gray-600 w-16">Stato</th>
         <th class="py-2.5 px-3 font-medium text-gray-600">Nome</th>
         ${showBudget ? '<th class="py-2.5 px-3 font-medium text-gray-600 text-right">Budget/g</th>' : ''}
+        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Speso</th>
         <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Click</th>
         <th class="py-2.5 px-3 font-medium text-gray-600 text-right">CTR</th>
         <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Risultati</th>
+        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">CPL</th>
     `;
 
     const rows = items.map(item => {
@@ -3386,9 +3388,11 @@ function renderCurrentMetaLevel() {
                 ${issue ? `<p class="text-xs text-yellow-700 mt-0.5">⚠ ${escHtml(item.effectiveStatus)}</p>` : ''}
             </td>
             ${showBudget ? `<td class="py-3 px-3 text-right text-gray-700">${fmtMoney(item.dailyBudget)}</td>` : ''}
+            <td class="py-3 px-3 text-right text-gray-700">${fmtMoney(item.spend)}</td>
             <td class="py-3 px-3 text-right text-gray-700">${fmtNum(item.clicks)}</td>
             <td class="py-3 px-3 text-right text-gray-700">${fmtPct(item.ctr)}</td>
             <td class="py-3 px-3 text-right font-semibold text-gray-900">${fmtNum(item.leads)}</td>
+            <td class="py-3 px-3 text-right text-gray-700">${item.leads > 0 ? fmtMoney(item.spend / item.leads) : '—'}</td>
         </tr>`;
     }).join('');
 

@@ -327,6 +327,19 @@
             <select id="filter-actor" onchange="onFilterChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <option value="">Tutti gli attori</option>
             </select>
+            <span class="text-xs font-medium text-gray-500 uppercase ml-2">Ordina per:</span>
+            <select id="sort-libreria" onchange="onLibreriaSortChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="default">Predefinito (data)</option>
+                <option value="spend_desc">Spesa ↓ (alta → bassa)</option>
+                <option value="spend_asc">Spesa ↑</option>
+                <option value="clicks_desc">Click ↓</option>
+                <option value="clicks_asc">Click ↑</option>
+                <option value="ctr_desc">CTR ↓</option>
+                <option value="ctr_asc">CTR ↑</option>
+                <option value="leads_desc">Risultati (lead) ↓</option>
+                <option value="cpl_asc">CPL ↑ (più efficienti prima)</option>
+                <option value="cpl_desc">CPL ↓ (più costosi prima)</option>
+            </select>
             <button onclick="resetFilters()" id="filter-reset-btn" class="text-xs text-blue-600 hover:underline" style="display:none;">Azzera filtri</button>
         </div>
         <div id="libreria-container">
@@ -433,6 +446,43 @@
                 </button>
             </div>
         </div>
+        <!-- Mappa Italia con tutti i clienti geolocalizzati -->
+        <div id="clienti-map-wrapper" class="mb-6 rounded-lg overflow-hidden border border-gray-200" style="display:none;">
+            <div id="clienti-map" style="height: 320px; background:#f3f4f6;"></div>
+        </div>
+
+        <!-- Date picker KPI globale (sincronizzato con quello in libreria) + ordina -->
+        <div class="flex flex-wrap items-center gap-2 mb-6">
+            <span class="text-xs font-medium text-gray-500 uppercase mr-1">KPI Meta Ads:</span>
+            <div class="flex items-center gap-1.5">
+                <label class="text-xs text-gray-500">Dal</label>
+                <input type="date" id="kpi-since-clienti" onchange="onKpiDateChangeClienti()"
+                    class="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div class="flex items-center gap-1.5">
+                <label class="text-xs text-gray-500">Al</label>
+                <input type="date" id="kpi-until-clienti" onchange="onKpiDateChangeClienti()"
+                    class="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <button onclick="setKpiPreset('today')"           class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi</button>
+            <button onclick="setKpiPreset('yesterday')"       class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Ieri</button>
+            <button onclick="setKpiPreset('today_yesterday')" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi e ieri</button>
+            <button onclick="setKpiPreset(7)"                 class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">7g</button>
+            <button onclick="setKpiPreset(30)"                class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
+            <button onclick="setKpiPreset(90)"                class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
+            <span class="text-xs font-medium text-gray-500 uppercase ml-2">Ordina per:</span>
+            <select id="sort-clienti" onchange="onClientiSortChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="default">Predefinito (nome)</option>
+                <option value="spend_desc">Spesa ↓</option>
+                <option value="spend_asc">Spesa ↑</option>
+                <option value="leads_desc">Risultati (lead) ↓</option>
+                <option value="cpl_asc">CPL ↑ (più efficienti prima)</option>
+                <option value="cpl_desc">CPL ↓</option>
+                <option value="clicks_desc">Click ↓</option>
+                <option value="ctr_desc">CTR ↓</option>
+            </select>
+        </div>
+
         <div id="clienti-container">
             <p class="text-gray-400 text-sm text-center py-12">Caricamento...</p>
         </div>
@@ -1832,6 +1882,9 @@ function populateFilters() {
 function renderLibreria() {
     applyViewToggleUI('libreria');
     populateFilters();
+    // Sincronizza valore della select di ordinamento
+    const sortSel = document.getElementById('sort-libreria');
+    if (sortSel) sortSel.value = libreriaSortMode;
 
     const cont = document.getElementById('libreria-container');
     const countEl = document.getElementById('libreria-count');
@@ -1846,6 +1899,9 @@ function renderLibreria() {
     let videos = loadedVideos;
     if (filterUspValue)   videos = videos.filter(v => v.usp === filterUspValue);
     if (filterActorValue) videos = videos.filter(v => (v.actors||[]).some(a => a.id === filterActorValue));
+
+    // Applica ordinamento KPI (i video senza KPI nel periodo vanno in fondo)
+    videos = sortVideosByKpi([...videos], libreriaSortMode);
 
     if (!videos.length) {
         cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessun video corrisponde ai filtri.</p>';
@@ -3326,14 +3382,24 @@ function updateClientiNavDot() {
 
 function renderClienti() {
     applyViewToggleUI('clienti');
+    syncClientiDatePicker();
+    const sortSel = document.getElementById('sort-clienti');
+    if (sortSel) sortSel.value = clientiSortMode;
+
     const cont    = document.getElementById('clienti-container');
     const countEl = document.getElementById('clienti-count');
+
+    // Render mappa con tutti i clienti geolocalizzati (sopra alla lista)
+    renderClientiMap();
 
     if (!clientiList.length) {
         cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessun cliente nel database.</p>';
         countEl.textContent = '';
         return;
     }
+
+    // Applica ordinamento KPI
+    const sorted = sortClientiByKpi(clientiList, clientiSortMode);
 
     const mode = viewModes.clienti;
     const trashSvg = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>`;
@@ -3343,8 +3409,16 @@ function renderClienti() {
         ? `<span class="inline-block w-2 h-2 bg-red-500 rounded-full ml-1.5 align-middle" title="${c.pendingCampaignsCount} campagne da gestire"></span>`
         : '';
 
+    // KPI mini-card del cliente (5 card colorate identiche a quelle del video detail)
+    const kpiBlock = (c) => {
+        const k = clientiKpisMap[c.id];
+        if (!k) return '';
+        const sub = k.videoCount === 1 ? '1 video attivo' : `${k.videoCount} video attivi`;
+        return renderKpiMiniCards(k, { subtitle: sub });
+    };
+
     if (mode === 'grid') {
-        cont.innerHTML = '<div class="grid grid-cols-3 gap-6">' + clientiList.map((c) => `
+        cont.innerHTML = '<div class="grid grid-cols-3 gap-6">' + sorted.map((c) => `
             <div class="bg-white rounded-lg border border-gray-200 p-5 hover:shadow-md transition cursor-pointer relative group"
                  onclick="openClienteDetail('${c.id}')">
                 <button onclick="event.stopPropagation(); deleteCliente('${c.id}','${escHtml(c.nome).replace(/'/g,'&#39;')}')"
@@ -3353,15 +3427,17 @@ function renderClienti() {
                 <p class="font-semibold text-gray-900 text-sm truncate mb-2 pr-8">${escHtml(c.nome)}${pendingDot(c)}</p>
                 <p class="text-xs text-gray-500 mb-1"><span class="font-medium text-gray-600">Referente:</span> ${escHtml(c.referente || '—')}</p>
                 <p class="text-xs text-gray-500"><span class="font-medium text-gray-600">Indirizzo:</span> ${escHtml(c.indirizzo || '—')}</p>
+                ${kpiBlock(c)}
             </div>`).join('') + '</div>';
     } else {
-        cont.innerHTML = clientiList.map((c) => {
+        cont.innerHTML = sorted.map((c) => {
             const meta = [c.referente, c.indirizzo].filter(Boolean).join(' · ') || '—';
             return `
             <div class="video-list-row" onclick="openClienteDetail('${c.id}')">
                 <div class="flex-1 min-w-0">
                     <p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(c.nome)}${pendingDot(c)}</p>
                     <p class="text-xs text-gray-500 truncate">${escHtml(meta)}</p>
+                    ${kpiBlock(c)}
                 </div>
                 <button onclick="event.stopPropagation(); deleteCliente('${c.id}','${escHtml(c.nome).replace(/'/g,'&#39;')}')"
                     class="ml-2 text-gray-400 hover:text-red-600 p-2 flex-shrink-0"
@@ -3371,6 +3447,92 @@ function renderClienti() {
     }
 
     countEl.textContent = `${clientiList.length} cliente/i nel database`;
+}
+
+// Sincronizza i 2 date picker (libreria + clienti) con lo stesso kpiDateRange
+function syncClientiDatePicker() {
+    const since = document.getElementById('kpi-since-clienti');
+    const until = document.getElementById('kpi-until-clienti');
+    if (since && kpiDateRange?.since) since.value = kpiDateRange.since;
+    if (until && kpiDateRange?.until) until.value = kpiDateRange.until;
+}
+
+function onKpiDateChangeClienti() {
+    const since = document.getElementById('kpi-since-clienti').value;
+    const until = document.getElementById('kpi-until-clienti').value;
+    if (!since || !until || since > until) return;
+    kpiDateRange = { since, until };
+    localStorage.setItem('kpiDateRange', JSON.stringify(kpiDateRange));
+    // Sincronizza l'altro picker
+    const sinceLib = document.getElementById('kpi-since'); if (sinceLib) sinceLib.value = since;
+    const untilLib = document.getElementById('kpi-until'); if (untilLib) untilLib.value = until;
+    loadVideoKpis();
+}
+
+// ---- MAPPA CLIENTI (Leaflet) ----
+let _clientiLeafletMap = null;
+let _clientiLayers = [];   // marker + cerchi accumulati per pulizia
+
+function renderClientiMap() {
+    const wrapper = document.getElementById('clienti-map-wrapper');
+    const mapEl   = document.getElementById('clienti-map');
+    if (!wrapper || !mapEl) return;
+
+    const geoClients = (clientiList || []).filter(c => c.latitude != null && c.longitude != null);
+    if (geoClients.length === 0) {
+        wrapper.style.display = 'none';
+        return;
+    }
+    wrapper.style.display = '';
+
+    if (!_clientiLeafletMap) {
+        _clientiLeafletMap = L.map(mapEl, { zoomControl: true, attributionControl: false });
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18, attribution: '© OpenStreetMap',
+        }).addTo(_clientiLeafletMap);
+        _clientiLeafletMap.setView([42.5, 12.5], 5);
+    } else {
+        setTimeout(() => _clientiLeafletMap.invalidateSize(), 100);
+    }
+
+    // Pulisci layer precedenti
+    _clientiLayers.forEach(l => _clientiLeafletMap.removeLayer(l));
+    _clientiLayers = [];
+
+    const bounds = [];
+    for (const c of geoClients) {
+        const lat = c.latitude, lon = c.longitude;
+        const raggio = (c.raggioKm || 30) * 1000;
+        const circle = L.circle([lat, lon], {
+            radius: raggio,
+            color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.10, weight: 1.5,
+        }).addTo(_clientiLeafletMap);
+        const marker = L.marker([lat, lon]).addTo(_clientiLeafletMap);
+        marker.bindTooltip(buildClienteMapTooltip(c), { direction: 'top', offset: [0, -10], className: 'leaflet-tooltip-cliente' });
+        marker.bindPopup(buildClienteMapTooltip(c));
+        marker.on('click', () => openClienteDetail(c.id));
+        _clientiLayers.push(circle, marker);
+        bounds.push([lat, lon]);
+    }
+    if (bounds.length) {
+        _clientiLeafletMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 9 });
+    }
+}
+
+function buildClienteMapTooltip(c) {
+    const k = clientiKpisMap[c.id];
+    const kpiHtml = k ? `
+        <div style="margin-top:6px; padding-top:6px; border-top:1px solid #eee; font-size:11px; line-height:1.4;">
+            <div><b>${kpiFmtMoney(k.spend)}</b> spesi · <b>${kpiFmtNum(k.leads)} lead</b> · ${kpiFmtCpl(k.cpl)}/lead</div>
+            <div style="color:#666;">${kpiFmtNum(k.clicks)} click · ${kpiFmtPct(k.ctr)} CTR · ${k.videoCount || 0} video</div>
+        </div>
+    ` : '<div style="margin-top:6px; font-size:11px; color:#888;">Nessuna campagna attiva nel periodo</div>';
+    return `
+        <div style="min-width:200px;">
+            <div style="font-weight:600; font-size:13px;">${escHtml(c.nome)}</div>
+            <div style="font-size:11px; color:#666; margin-top:2px;">Raggio: ${c.raggioKm || 30} km</div>
+            ${kpiHtml}
+        </div>`;
 }
 
 let editingClienteId = null;
@@ -4187,6 +4349,72 @@ async function applySyncSuccess(data, matchSource) {
 // State: range date salvato in localStorage, cache delle KPI per video.
 let kpiDateRange = JSON.parse(localStorage.getItem('kpiDateRange') || 'null');
 let videoKpisMap = {};  // { videoId: { spend, clicks, ctr, leads, cpl, campaignCount, clients: [...] } }
+let clientiKpisMap = {}; // { clientId: { spend, clicks, ctr, leads, cpl, videoCount, videos: [...] } }
+
+// Ordinamento libreria salvato in localStorage
+let libreriaSortMode = localStorage.getItem('libreriaSortMode') || 'default';
+let clientiSortMode  = localStorage.getItem('clientiSortMode')  || 'default';
+
+function onLibreriaSortChange() {
+    libreriaSortMode = document.getElementById('sort-libreria').value;
+    localStorage.setItem('libreriaSortMode', libreriaSortMode);
+    renderLibreria();
+}
+function onClientiSortChange() {
+    clientiSortMode = document.getElementById('sort-clienti').value;
+    localStorage.setItem('clientiSortMode', clientiSortMode);
+    renderClienti();
+}
+
+// Sort di videos (array) per la mode scelta. I video senza KPI vanno in fondo.
+function sortVideosByKpi(videos, mode) {
+    if (!mode || mode === 'default') return videos;
+    const getter = {
+        spend_desc:  v => videoKpisMap[v.id]?.spend ?? null,
+        spend_asc:   v => videoKpisMap[v.id]?.spend ?? null,
+        clicks_desc: v => videoKpisMap[v.id]?.clicks ?? null,
+        clicks_asc:  v => videoKpisMap[v.id]?.clicks ?? null,
+        ctr_desc:    v => videoKpisMap[v.id]?.ctr ?? null,
+        ctr_asc:     v => videoKpisMap[v.id]?.ctr ?? null,
+        leads_desc:  v => videoKpisMap[v.id]?.leads ?? null,
+        cpl_asc:     v => videoKpisMap[v.id]?.cpl ?? null,
+        cpl_desc:    v => videoKpisMap[v.id]?.cpl ?? null,
+    }[mode];
+    if (!getter) return videos;
+    const desc = mode.endsWith('_desc');
+    return videos.slice().sort((a, b) => {
+        const va = getter(a), vb = getter(b);
+        // null/undefined sempre in fondo
+        if (va == null && vb == null) return 0;
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        return desc ? vb - va : va - vb;
+    });
+}
+
+function sortClientiByKpi(clienti, mode) {
+    if (!mode || mode === 'default') return clienti;
+    const getter = {
+        spend_desc:  c => clientiKpisMap[c.id]?.spend ?? null,
+        spend_asc:   c => clientiKpisMap[c.id]?.spend ?? null,
+        clicks_desc: c => clientiKpisMap[c.id]?.clicks ?? null,
+        clicks_asc:  c => clientiKpisMap[c.id]?.clicks ?? null,
+        ctr_desc:    c => clientiKpisMap[c.id]?.ctr ?? null,
+        ctr_asc:     c => clientiKpisMap[c.id]?.ctr ?? null,
+        leads_desc:  c => clientiKpisMap[c.id]?.leads ?? null,
+        cpl_asc:     c => clientiKpisMap[c.id]?.cpl ?? null,
+        cpl_desc:    c => clientiKpisMap[c.id]?.cpl ?? null,
+    }[mode];
+    if (!getter) return clienti;
+    const desc = mode.endsWith('_desc');
+    return clienti.slice().sort((a, b) => {
+        const va = getter(a), vb = getter(b);
+        if (va == null && vb == null) return 0;
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        return desc ? vb - va : va - vb;
+    });
+}
 
 function initKpiDateRange() {
     const since = document.getElementById('kpi-since');
@@ -4215,11 +4443,11 @@ function setKpiPreset(preset, skipReload) {
         end = today;
     }
     const fmt = d => d.toISOString().slice(0, 10);
-    const since = document.getElementById('kpi-since');
-    const until = document.getElementById('kpi-until');
-    if (since) since.value = fmt(start);
-    if (until) until.value = fmt(end);
-    kpiDateRange = { since: fmt(start), until: fmt(end) };
+    const sinceStr = fmt(start), untilStr = fmt(end);
+    // Sincronizza ENTRAMBI i picker (libreria + clienti)
+    ['kpi-since','kpi-since-clienti'].forEach(id => { const e = document.getElementById(id); if (e) e.value = sinceStr; });
+    ['kpi-until','kpi-until-clienti'].forEach(id => { const e = document.getElementById(id); if (e) e.value = untilStr; });
+    kpiDateRange = { since: sinceStr, until: untilStr };
     localStorage.setItem('kpiDateRange', JSON.stringify(kpiDateRange));
     if (!skipReload) loadVideoKpis();
 }
@@ -4238,19 +4466,25 @@ async function loadVideoKpis() {
     if (!kpiDateRange || !kpiDateRange.since || !kpiDateRange.until) return;
     const spin = document.getElementById('kpi-loading');
     if (spin) spin.classList.remove('hidden');
+    // Fetch parallelo: video + clienti
     try {
-        const url = `${API_BASE}/meta/videos-kpis?since=${kpiDateRange.since}&until=${kpiDateRange.until}`;
-        const resp = await fetch(url);
-        if (!resp.ok) throw new Error('Errore ' + resp.status);
-        videoKpisMap = await resp.json();
+        const qs = `since=${kpiDateRange.since}&until=${kpiDateRange.until}`;
+        const [vR, cR] = await Promise.all([
+            fetch(`${API_BASE}/meta/videos-kpis?${qs}`),
+            fetch(`${API_BASE}/meta/clienti-kpis?${qs}`),
+        ]);
+        videoKpisMap   = vR.ok ? await vR.json() : {};
+        clientiKpisMap = cR.ok ? await cR.json() : {};
     } catch(e) {
         console.warn('Errore caricamento KPI:', e.message);
         videoKpisMap = {};
+        clientiKpisMap = {};
     } finally {
         if (spin) spin.classList.add('hidden');
     }
-    // Ri-renderizza libreria e dettaglio video (se aperti) con i nuovi numeri
+    // Ri-renderizza tutte le viste che usano KPI
     if (document.getElementById('page-libreria')?.classList.contains('active')) renderLibreria();
+    if (document.getElementById('page-clienti')?.classList.contains('active'))  renderClienti();
     if (document.getElementById('page-video-detail')?.classList.contains('active')) renderVideoKpiSection();
 }
 
@@ -4332,25 +4566,45 @@ function renderVideoKpiSection() {
     content.innerHTML = totalCards + breakdown;
 }
 
-// Render della riga KPI compatta per una card libreria (HTML string)
+// Render delle 5 mini-card KPI (Speso, Click, CTR, Risultati, CPL) — usate sia in
+// libreria che sulla card cliente. Versione "mini" della sezione del dettaglio video.
+function renderKpiMiniCards(k, opts = {}) {
+    if (!k) return '';
+    const subtitle = opts.subtitle || '';
+    return `
+        <div class="mt-3 pt-3 border-t border-gray-100">
+            <div class="grid grid-cols-5 gap-1.5">
+                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
+                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">Speso</div>
+                    <div class="text-xs font-semibold text-gray-900 truncate" title="${kpiFmtMoney(k.spend)}">${kpiFmtMoney(k.spend)}</div>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
+                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">Click</div>
+                    <div class="text-xs font-semibold text-gray-900">${kpiFmtNum(k.clicks)}</div>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
+                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">CTR</div>
+                    <div class="text-xs font-semibold text-gray-900">${kpiFmtPct(k.ctr)}</div>
+                </div>
+                <div class="bg-green-50 border border-green-200 rounded-md px-2 py-1.5 text-center">
+                    <div class="text-[10px] text-green-700 uppercase tracking-wide">Risultati</div>
+                    <div class="text-xs font-semibold text-green-800">${kpiFmtNum(k.leads)}</div>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
+                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">CPL</div>
+                    <div class="text-xs font-semibold text-gray-900">${kpiFmtCpl(k.cpl)}</div>
+                </div>
+            </div>
+            ${subtitle ? `<p class="text-[10px] text-gray-400 mt-1.5">${subtitle}</p>` : ''}
+        </div>`;
+}
+
+// Render KPI per una card video libreria (delega a renderKpiMiniCards)
 function renderVideoKpiInline(videoId) {
     const k = videoKpisMap[videoId];
     if (!k) return '';
-    const clientLabel = k.clientCount === 1 ? '1 cliente' : `${k.clientCount} clienti`;
-    return `
-        <div class="mt-2 pt-2 border-t border-gray-100 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <span class="text-gray-600">💰 <span class="font-medium text-gray-900">${kpiFmtMoney(k.spend)}</span></span>
-            <span class="text-gray-400">·</span>
-            <span class="text-gray-600">🖱 ${kpiFmtNum(k.clicks)} click</span>
-            <span class="text-gray-400">·</span>
-            <span class="text-gray-600">${kpiFmtPct(k.ctr)} CTR</span>
-            <span class="text-gray-400">·</span>
-            <span class="text-gray-700">★ <span class="font-semibold text-gray-900">${kpiFmtNum(k.leads)} lead</span></span>
-            <span class="text-gray-400">·</span>
-            <span class="text-gray-600">${kpiFmtCpl(k.cpl)}/lead</span>
-            <span class="text-gray-400">·</span>
-            <span class="text-gray-500">${clientLabel}</span>
-        </div>`;
+    const sub = k.clientCount === 1 ? '1 cliente' : `${k.clientCount} clienti`;
+    return renderKpiMiniCards(k, { subtitle: sub });
 }
 
 // Wrapper sicuro: usa l'item da metaData (no problemi di escape con nomi/URL)

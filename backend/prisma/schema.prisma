@@ -76,8 +76,12 @@ model Client {
   name              String
   referente         String?
   indirizzo         String?
-  metaAdAccountId   String?  @unique  // ID ad account FB (es. act_1234567890)
-  metaAdAccountName String?           // cache del nome dell'ad account per non ri-fetcharlo
+  raggioKm          Int?     @default(30)   // raggio d'azione in km (default 30)
+  budgetGiornaliero Float?                  // budget pubblicitario giornaliero in EUR
+  latitude          Float?                  // cache geocoding (Nominatim/OSM)
+  longitude         Float?                  // cache geocoding
+  metaAdAccountId   String?  @unique        // ID ad account FB (es. act_1234567890)
+  metaAdAccountName String?                 // cache del nome dell'ad account per non ri-fetcharlo
   geoZone           GeoZone? @relation(fields: [geoZoneId], references: [id])
   geoZoneId         String?
   videos            VideoClient[]

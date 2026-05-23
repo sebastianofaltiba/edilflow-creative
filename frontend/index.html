@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EdilFlow</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet (mappa OpenStreetMap, no API key) per la sezione cliente -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
     <style>
         .modal-overlay {
             display: none;
@@ -1023,6 +1026,11 @@
 
         <div class="bg-white rounded-lg border border-gray-200 px-8 py-6">
 
+            <!-- LAYOUT 2 colonne: form a sinistra, mappa a destra (su mobile va in colonna) -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Colonna form: 2/3 di larghezza su desktop -->
+                <div class="lg:col-span-2">
+
             <!-- NOME CLIENTE (heading) -->
             <div class="content-section">
                 <div class="content-label">Nome cliente</div>
@@ -1037,8 +1045,33 @@
 
             <!-- INDIRIZZO -->
             <div class="content-section">
-                <div class="content-label">Indirizzo</div>
-                <input type="text" id="edit-cliente-indirizzo" class="content-input" placeholder="Es. Via Roma 1, Milano">
+                <div class="content-label">Indirizzo
+                    <span id="edit-cliente-geo-status" class="text-xs text-gray-400 font-normal ml-2"></span>
+                </div>
+                <input type="text" id="edit-cliente-indirizzo" class="content-input" placeholder="Es. Via Roma 1, Milano"
+                    onchange="onClienteAddressChange()" onblur="onClienteAddressChange()">
+            </div>
+
+            <!-- RAGGIO -->
+            <div class="content-section">
+                <div class="content-label">Raggio d'azione (km)</div>
+                <input type="number" id="edit-cliente-raggio" class="content-input" placeholder="30" min="1" max="500"
+                    oninput="onClienteRaggioChange()">
+            </div>
+
+            <!-- BUDGET -->
+            <div class="content-section">
+                <div class="content-label">Budget pubblicitario giornaliero (€)</div>
+                <input type="number" id="edit-cliente-budget" class="content-input" placeholder="50" min="0" step="0.01">
+            </div>
+
+                </div>
+                <!-- Colonna mappa: 1/3 di larghezza su desktop -->
+                <div class="lg:col-span-1">
+                    <div class="content-label mt-3">📍 Area d'azione</div>
+                    <div id="edit-cliente-map" class="mt-2 rounded-lg border border-gray-200" style="height: 360px; background:#f3f4f6;"></div>
+                    <p id="edit-cliente-map-hint" class="text-xs text-gray-400 mt-2"></p>
+                </div>
             </div>
 
             <!-- ACCOUNT PUBBLICITARIO FACEBOOK -->
@@ -3384,9 +3417,86 @@ function openClienteDetail(id) {
     document.getElementById('edit-cliente-nome').value      = c.nome || '';
     document.getElementById('edit-cliente-referente').value = c.referente || '';
     document.getElementById('edit-cliente-indirizzo').value = c.indirizzo || '';
+    document.getElementById('edit-cliente-raggio').value    = c.raggioKm != null ? c.raggioKm : 30;
+    document.getElementById('edit-cliente-budget').value    = c.budgetGiornaliero != null ? c.budgetGiornaliero : '';
+    document.getElementById('edit-cliente-geo-status').textContent = '';
     clearError('error-edit-cliente');
 
     renderMetaStatus(c);
+    // Inizializza mappa con i dati attuali del cliente
+    renderClienteMap(c.latitude, c.longitude, c.raggioKm || 30, c.indirizzo);
+}
+
+// ---- Mappa Leaflet con marker + cerchio raggio ----
+let _leafletMap = null;
+let _leafletMarker = null;
+let _leafletCircle = null;
+
+function renderClienteMap(lat, lon, raggioKm, indirizzo) {
+    const mapEl = document.getElementById('edit-cliente-map');
+    const hint = document.getElementById('edit-cliente-map-hint');
+    if (!mapEl) return;
+
+    // Init Leaflet la prima volta
+    if (!_leafletMap) {
+        _leafletMap = L.map(mapEl, { zoomControl: true, attributionControl: false });
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18,
+            attribution: '© OpenStreetMap',
+        }).addTo(_leafletMap);
+        // Vista iniziale: Italia
+        _leafletMap.setView([42.5, 12.5], 5);
+    } else {
+        // Forza il refresh delle dimensioni (Leaflet non gestisce display:none well)
+        setTimeout(() => _leafletMap.invalidateSize(), 100);
+    }
+
+    // Pulisci marker/cerchio precedenti
+    if (_leafletMarker) { _leafletMap.removeLayer(_leafletMarker); _leafletMarker = null; }
+    if (_leafletCircle) { _leafletMap.removeLayer(_leafletCircle); _leafletCircle = null; }
+
+    if (lat != null && lon != null) {
+        _leafletMarker = L.marker([lat, lon]).addTo(_leafletMap);
+        _leafletCircle = L.circle([lat, lon], {
+            radius: (raggioKm || 30) * 1000,  // metri
+            color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.15, weight: 2,
+        }).addTo(_leafletMap);
+        // Zoom sul cerchio
+        _leafletMap.fitBounds(_leafletCircle.getBounds(), { padding: [20, 20], maxZoom: 11 });
+        hint.textContent = `📍 Posizione geocodificata. Raggio: ${raggioKm || 30} km`;
+    } else {
+        // Vista Italia, niente marker
+        _leafletMap.setView([42.5, 12.5], 5);
+        hint.textContent = indirizzo
+            ? "⚠ Indirizzo non geocodificato. Salva il cliente per geolocalizzarlo."
+            : "Inserisci un indirizzo per vedere la posizione sulla mappa.";
+    }
+}
+
+// Aggiorna il cerchio quando l'utente cambia il raggio (no chiamata backend, è solo visuale)
+function onClienteRaggioChange() {
+    const raggio = parseInt(document.getElementById('edit-cliente-raggio').value, 10);
+    if (!_leafletMap || !_leafletMarker || isNaN(raggio) || raggio < 1) return;
+    const pos = _leafletMarker.getLatLng();
+    if (_leafletCircle) { _leafletMap.removeLayer(_leafletCircle); }
+    _leafletCircle = L.circle([pos.lat, pos.lng], {
+        radius: raggio * 1000,
+        color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.15, weight: 2,
+    }).addTo(_leafletMap);
+    _leafletMap.fitBounds(_leafletCircle.getBounds(), { padding: [20, 20], maxZoom: 11 });
+    document.getElementById('edit-cliente-map-hint').textContent = `📍 Posizione geocodificata. Raggio: ${raggio} km`;
+}
+
+// Quando l'utente cambia l'indirizzo, mostra un indicatore "Geocodifica al salvataggio"
+function onClienteAddressChange() {
+    const status = document.getElementById('edit-cliente-geo-status');
+    const c = clientiList.find(x => x.id === editingClienteId);
+    const current = document.getElementById('edit-cliente-indirizzo').value.trim();
+    if (c && current !== (c.indirizzo || '')) {
+        status.innerHTML = '<span class="text-amber-600">⚙ Geocodifica al salvataggio</span>';
+    } else {
+        status.textContent = '';
+    }
 }
 
 function renderMetaStatus(c) {
@@ -4200,27 +4310,42 @@ function backToClienti() {
 
 async function saveClienteEdit() {
     if (!editingClienteId) return;
-    const nome      = document.getElementById('edit-cliente-nome').value.trim();
-    const referente = document.getElementById('edit-cliente-referente').value.trim();
-    const indirizzo = document.getElementById('edit-cliente-indirizzo').value.trim();
+    const nome              = document.getElementById('edit-cliente-nome').value.trim();
+    const referente         = document.getElementById('edit-cliente-referente').value.trim();
+    const indirizzo         = document.getElementById('edit-cliente-indirizzo').value.trim();
+    const raggioRaw         = document.getElementById('edit-cliente-raggio').value.trim();
+    const budgetRaw         = document.getElementById('edit-cliente-budget').value.trim();
+    const raggioKm          = raggioRaw === '' ? null : parseInt(raggioRaw, 10);
+    const budgetGiornaliero = budgetRaw === '' ? null : parseFloat(budgetRaw);
 
     if (!nome) { showError('error-edit-cliente', 'Il nome cliente è obbligatorio.'); return; }
+    if (raggioRaw !== '' && (isNaN(raggioKm) || raggioKm < 1)) { showError('error-edit-cliente', 'Raggio non valido.'); return; }
+    if (budgetRaw !== '' && (isNaN(budgetGiornaliero) || budgetGiornaliero < 0)) { showError('error-edit-cliente', 'Budget non valido.'); return; }
     clearError('error-edit-cliente');
 
     const btn = document.getElementById('btn-save-cliente-edit');
-    btn.disabled = true; btn.textContent = 'Salvataggio...';
+    btn.disabled = true; btn.textContent = 'Salvataggio…';
 
     try {
         const resp = await fetch(API_BASE + '/clienti/' + editingClienteId, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nome, referente: referente || null, indirizzo: indirizzo || null }),
+            body: JSON.stringify({
+                nome,
+                referente: referente || null,
+                indirizzo: indirizzo || null,
+                raggioKm, budgetGiornaliero,
+            }),
         });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
             throw new Error(err.error || 'Errore ' + resp.status);
         }
+        const updated = await resp.json();
         await loadClienti();
+        // Ridisegna la mappa con la lat/lng eventualmente aggiornata dal backend
+        renderClienteMap(updated.latitude, updated.longitude, updated.raggioKm || 30, updated.indirizzo);
+        document.getElementById('edit-cliente-geo-status').textContent = '';
         // Feedback rapido sul bottone, ma resto sulla pagina
         btn.classList.remove('bg-blue-600','hover:bg-blue-700');
         btn.classList.add('bg-green-600');

@@ -2016,28 +2016,35 @@ function renderVideoRow(v, idx) {
         ? `<button onclick="event.stopPropagation(); openManualReview('${v.id}')" class="px-3 py-1 bg-blue-600 text-white text-xs rounded font-medium hover:bg-blue-700 flex-shrink-0">Completa manualmente</button>`
         : '';
 
+    // Riga "completed" ha info + KPI full-width sotto. Le altre stati hanno solo il flex orizzontale.
+    const hasKpiRow = !isFailed && !isAnalyzing && !isPending;
+    const infoOrFallback = isFailed
+        ? `<p class="text-xs text-red-600 truncate" title="${escHtml(v.analysisError||'')}">${escHtml((v.analysisError||'Analisi fallita').slice(0,80))}</p>`
+        : !isAnalyzing && !isPending
+        ? `<p class="text-xs text-gray-500 truncate">${v.usp?`<span class="font-medium text-gray-600">USP:</span> ${escHtml(v.usp)} · `:''}<span class="font-medium text-gray-600">Stagione:</span> ${escHtml(stagioni)} · <span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>`
+        : `<p class="text-xs text-gray-400">${isPending?'Clicca per rivedere':'Analisi in corso...'}</p>`;
+
     return `
-        <div class="video-list-row ${opacity}" ${videoClickAttr(v, idx)}>
-            <div class="video-list-thumb" id="thumb-${escHtml(v.id)}">
-                <div class="thumb-placeholder"><svg class="w-5 h-5 text-white opacity-30" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/></svg></div>
-            </div>
-            <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2 mb-1">
-                    <p class="font-semibold text-gray-900 text-sm truncate">${escHtml(v.name)}</p>
-                    ${status}
+        <div class="bg-white border border-gray-200 rounded-lg mb-2 hover:shadow-md hover:border-gray-300 transition cursor-pointer ${opacity}" ${videoClickAttr(v, idx)}>
+            <div class="flex gap-4 px-4 py-3 items-center">
+                <div class="video-list-thumb" id="thumb-${escHtml(v.id)}">
+                    <div class="thumb-placeholder"><svg class="w-5 h-5 text-white opacity-30" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/></svg></div>
                 </div>
-                ${isFailed
-                    ? `<p class="text-xs text-red-600 truncate" title="${escHtml(v.analysisError||'')}">${escHtml((v.analysisError||'Analisi fallita').slice(0,80))}</p>`
-                    : !isAnalyzing && !isPending
-                    ? `<p class="text-xs text-gray-500 truncate">${v.usp?`<span class="font-medium text-gray-600">USP:</span> ${escHtml(v.usp)} · `:''}<span class="font-medium text-gray-600">Stagione:</span> ${escHtml(stagioni)} · <span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>${renderVideoKpiInline(v.id)}`
-                    : `<p class="text-xs text-gray-400">${isPending?'Clicca per rivedere':'Analisi in corso...'}</p>`}
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 mb-1">
+                        <p class="font-semibold text-gray-900 text-sm truncate">${escHtml(v.name)}</p>
+                        ${status}
+                    </div>
+                    ${infoOrFallback}
+                </div>
+                ${rightAction}
+                <button onclick="event.stopPropagation(); deleteVideoById('${v.id}')"
+                    class="ml-2 text-gray-400 hover:text-red-600 p-2 flex-shrink-0"
+                    title="Elimina video">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>
+                </button>
             </div>
-            ${rightAction}
-            <button onclick="event.stopPropagation(); deleteVideoById('${v.id}')"
-                class="ml-2 text-gray-400 hover:text-red-600 p-2 flex-shrink-0"
-                title="Elimina video">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>
-            </button>
+            ${hasKpiRow ? `<div class="px-4 pb-3">${renderVideoKpiInline(v.id)}</div>` : ''}
         </div>`;
 }
 
@@ -3432,16 +3439,19 @@ function renderClienti() {
     } else {
         cont.innerHTML = sorted.map((c) => {
             const meta = [c.referente, c.indirizzo].filter(Boolean).join(' · ') || '—';
+            const hasKpi = !!clientiKpisMap[c.id];
             return `
-            <div class="video-list-row" onclick="openClienteDetail('${c.id}')">
-                <div class="flex-1 min-w-0">
-                    <p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(c.nome)}${pendingDot(c)}</p>
-                    <p class="text-xs text-gray-500 truncate">${escHtml(meta)}</p>
-                    ${kpiBlock(c)}
+            <div class="bg-white border border-gray-200 rounded-lg mb-2 hover:shadow-md hover:border-gray-300 transition cursor-pointer" onclick="openClienteDetail('${c.id}')">
+                <div class="flex gap-4 px-4 py-3 items-center">
+                    <div class="flex-1 min-w-0">
+                        <p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(c.nome)}${pendingDot(c)}</p>
+                        <p class="text-xs text-gray-500 truncate">${escHtml(meta)}</p>
+                    </div>
+                    <button onclick="event.stopPropagation(); deleteCliente('${c.id}','${escHtml(c.nome).replace(/'/g,'&#39;')}')"
+                        class="ml-2 text-gray-400 hover:text-red-600 p-2 flex-shrink-0"
+                        title="Elimina cliente">${trashSvg}</button>
                 </div>
-                <button onclick="event.stopPropagation(); deleteCliente('${c.id}','${escHtml(c.nome).replace(/'/g,'&#39;')}')"
-                    class="ml-2 text-gray-400 hover:text-red-600 p-2 flex-shrink-0"
-                    title="Elimina cliente">${trashSvg}</button>
+                ${hasKpi ? `<div class="px-4 pb-3">${kpiBlock(c)}</div>` : ''}
             </div>`;
         }).join('');
     }

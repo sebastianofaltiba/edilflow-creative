@@ -294,6 +294,28 @@
                 </button>
             </div>
         </div>
+        <!-- Range date per KPI Meta Ads (globale, salvato in localStorage, ereditato dal dettaglio video) -->
+        <div class="flex flex-wrap items-center gap-2 mb-6">
+            <span class="text-xs font-medium text-gray-500 uppercase mr-1">KPI Meta Ads:</span>
+            <div class="flex items-center gap-1.5">
+                <label class="text-xs text-gray-500">Dal</label>
+                <input type="date" id="kpi-since" onchange="onKpiDateChange()"
+                    class="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div class="flex items-center gap-1.5">
+                <label class="text-xs text-gray-500">Al</label>
+                <input type="date" id="kpi-until" onchange="onKpiDateChange()"
+                    class="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <button onclick="setKpiPreset('today')"           class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi</button>
+            <button onclick="setKpiPreset('yesterday')"       class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Ieri</button>
+            <button onclick="setKpiPreset('today_yesterday')" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi e ieri</button>
+            <button onclick="setKpiPreset(7)"                 class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">7g</button>
+            <button onclick="setKpiPreset(30)"                class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
+            <button onclick="setKpiPreset(90)"                class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
+            <span id="kpi-loading" class="ml-2 text-xs text-gray-400 hidden">Caricamento KPI…</span>
+        </div>
+
         <div id="libreria-filters" class="flex flex-wrap items-center gap-3 mb-6" style="display:none;">
             <span class="text-xs font-medium text-gray-500 uppercase">Filtri:</span>
             <select id="filter-usp" onchange="onFilterChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -965,6 +987,14 @@
 
             <div id="error-edit-video" class="error-banner"></div>
 
+            <!-- PERFORMANCE META ADS — visibile solo per video con campagne FB linkate -->
+            <div class="content-section" id="video-kpi-section" style="display:none;">
+                <div class="content-label">📊 Performance Meta Ads
+                    <span id="video-kpi-period" class="text-xs text-gray-400 font-normal ml-2"></span>
+                </div>
+                <div id="video-kpi-content" class="mt-2"></div>
+            </div>
+
             <!-- Action buttons in fondo -->
             <div class="flex items-center justify-between pt-6 mt-2 border-t border-gray-200">
                 <button onclick="deleteVideo()" class="px-4 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 text-sm font-medium">🗑 Elimina video</button>
@@ -1333,7 +1363,7 @@ function showPage(pageId) {
     document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
     const navMap = { 'page-libreria': 'nav-libreria', 'page-attori': 'nav-attori', 'page-usp': 'nav-usp', 'page-clienti': 'nav-clienti' };
     if (navMap[pageId]) document.getElementById(navMap[pageId]).classList.add('active');
-    if (pageId === 'page-libreria') loadLibreria();
+    if (pageId === 'page-libreria') { loadLibreria(); initKpiDateRange(); loadVideoKpis(); }
     if (pageId === 'page-attori')   loadAttori();
     if (pageId === 'page-usp')      loadUsp();
     if (pageId === 'page-clienti')  loadClienti();
@@ -1828,7 +1858,8 @@ function renderVideoCard(v, idx) {
         : `<p class="font-semibold text-gray-900 text-sm truncate mb-2">${escHtml(v.name)}</p>
            ${v.usp ? `<p class="text-xs text-gray-500"><span class="font-medium text-gray-600">USP:</span> ${escHtml(v.usp)}</p>` : ''}
            <p class="text-xs text-gray-500 mt-1"><span class="font-medium text-gray-600">Stagione:</span> ${escHtml(stagioni)}</p>
-           <p class="text-xs text-gray-500 mt-1"><span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>`;
+           <p class="text-xs text-gray-500 mt-1"><span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>
+           ${renderVideoKpiInline(v.id)}`;
 
     return `
         <div class="bg-white rounded-lg border border-gray-200 overflow-hidden hover:shadow-md transition ${opacity} relative group" ${videoClickAttr(v, idx)}>
@@ -1886,7 +1917,7 @@ function renderVideoRow(v, idx) {
                 ${isFailed
                     ? `<p class="text-xs text-red-600 truncate" title="${escHtml(v.analysisError||'')}">${escHtml((v.analysisError||'Analisi fallita').slice(0,80))}</p>`
                     : !isAnalyzing && !isPending
-                    ? `<p class="text-xs text-gray-500 truncate">${v.usp?`<span class="font-medium text-gray-600">USP:</span> ${escHtml(v.usp)} · `:''}<span class="font-medium text-gray-600">Stagione:</span> ${escHtml(stagioni)} · <span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>`
+                    ? `<p class="text-xs text-gray-500 truncate">${v.usp?`<span class="font-medium text-gray-600">USP:</span> ${escHtml(v.usp)} · `:''}<span class="font-medium text-gray-600">Stagione:</span> ${escHtml(stagioni)} · <span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>${renderVideoKpiInline(v.id)}`
                     : `<p class="text-xs text-gray-400">${isPending?'Clicca per rivedere':'Analisi in corso...'}</p>`}
             </div>
             ${rightAction}
@@ -1950,6 +1981,9 @@ async function openVideoPlayer(idx) {
     player.src = '';
     clearError('error-edit-video');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    // Mostra/aggiorna sezione "Performance Meta Ads" coi KPI globali correnti
+    renderVideoKpiSection();
 
     // Fetch full video record (contiene hook/body/cta/spokenCopy che la lista non ha)
     let v = listV;
@@ -3885,6 +3919,178 @@ async function applySyncSuccess(data, matchSource) {
     } catch(_) {}
 }
 
+// ============================================================
+// KPI VIDEO (globali, condivisi tra Libreria e Dettaglio video)
+// ============================================================
+// State: range date salvato in localStorage, cache delle KPI per video.
+let kpiDateRange = JSON.parse(localStorage.getItem('kpiDateRange') || 'null');
+let videoKpisMap = {};  // { videoId: { spend, clicks, ctr, leads, cpl, campaignCount, clients: [...] } }
+
+function initKpiDateRange() {
+    const since = document.getElementById('kpi-since');
+    const until = document.getElementById('kpi-until');
+    if (!since || !until) return;
+    if (kpiDateRange && kpiDateRange.since && kpiDateRange.until) {
+        since.value = kpiDateRange.since;
+        until.value = kpiDateRange.until;
+    } else {
+        setKpiPreset(30, /* skipReload */ true);
+    }
+}
+
+function setKpiPreset(preset, skipReload) {
+    const today = new Date();
+    let start, end;
+    if (preset === 'today') { start = today; end = today; }
+    else if (preset === 'yesterday') {
+        const y = new Date(); y.setDate(today.getDate() - 1);
+        start = y; end = y;
+    } else if (preset === 'today_yesterday') {
+        const y = new Date(); y.setDate(today.getDate() - 1);
+        start = y; end = today;
+    } else {
+        start = new Date(); start.setDate(today.getDate() - preset + 1);
+        end = today;
+    }
+    const fmt = d => d.toISOString().slice(0, 10);
+    const since = document.getElementById('kpi-since');
+    const until = document.getElementById('kpi-until');
+    if (since) since.value = fmt(start);
+    if (until) until.value = fmt(end);
+    kpiDateRange = { since: fmt(start), until: fmt(end) };
+    localStorage.setItem('kpiDateRange', JSON.stringify(kpiDateRange));
+    if (!skipReload) loadVideoKpis();
+}
+
+function onKpiDateChange() {
+    const since = document.getElementById('kpi-since').value;
+    const until = document.getElementById('kpi-until').value;
+    if (!since || !until) return;
+    if (since > until) { alert("La data 'Dal' non può essere successiva a 'Al'."); return; }
+    kpiDateRange = { since, until };
+    localStorage.setItem('kpiDateRange', JSON.stringify(kpiDateRange));
+    loadVideoKpis();
+}
+
+async function loadVideoKpis() {
+    if (!kpiDateRange || !kpiDateRange.since || !kpiDateRange.until) return;
+    const spin = document.getElementById('kpi-loading');
+    if (spin) spin.classList.remove('hidden');
+    try {
+        const url = `${API_BASE}/meta/videos-kpis?since=${kpiDateRange.since}&until=${kpiDateRange.until}`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error('Errore ' + resp.status);
+        videoKpisMap = await resp.json();
+    } catch(e) {
+        console.warn('Errore caricamento KPI:', e.message);
+        videoKpisMap = {};
+    } finally {
+        if (spin) spin.classList.add('hidden');
+    }
+    // Ri-renderizza libreria e dettaglio video (se aperti) con i nuovi numeri
+    if (document.getElementById('page-libreria')?.classList.contains('active')) renderLibreria();
+    if (document.getElementById('page-video-detail')?.classList.contains('active')) renderVideoKpiSection();
+}
+
+// Formatters condivisi
+function kpiFmtMoney(v) { return new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(v || 0); }
+function kpiFmtNum(v)   { return new Intl.NumberFormat('it-IT').format(v || 0); }
+function kpiFmtPct(v)   { return (v || 0).toFixed(2).replace('.', ',') + '%'; }
+function kpiFmtCpl(v)   { return v == null ? '—' : kpiFmtMoney(v); }
+
+// Render della sezione completa "Performance Meta Ads" sulla pagina dettaglio video
+// (tabella di breakdown per cliente).
+function renderVideoKpiSection() {
+    const sec     = document.getElementById('video-kpi-section');
+    const content = document.getElementById('video-kpi-content');
+    const period  = document.getElementById('video-kpi-period');
+    if (!sec || !content) return;
+    const k = videoKpisMap[editingVideoId];
+    if (!k) {
+        sec.style.display = 'none';
+        return;
+    }
+    sec.style.display = '';
+    if (kpiDateRange) {
+        period.textContent = `dal ${kpiDateRange.since} al ${kpiDateRange.until}`;
+    }
+    const totalCards = `
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                <div class="text-xs text-gray-500">Speso</div>
+                <div class="text-lg font-semibold text-gray-900">${kpiFmtMoney(k.spend)}</div>
+            </div>
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                <div class="text-xs text-gray-500">Click</div>
+                <div class="text-lg font-semibold text-gray-900">${kpiFmtNum(k.clicks)}</div>
+            </div>
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                <div class="text-xs text-gray-500">CTR</div>
+                <div class="text-lg font-semibold text-gray-900">${kpiFmtPct(k.ctr)}</div>
+            </div>
+            <div class="bg-green-50 border border-green-200 rounded-lg p-3">
+                <div class="text-xs text-green-700">Risultati (lead)</div>
+                <div class="text-lg font-semibold text-green-800">${kpiFmtNum(k.leads)}</div>
+            </div>
+            <div class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                <div class="text-xs text-gray-500">CPL</div>
+                <div class="text-lg font-semibold text-gray-900">${kpiFmtCpl(k.cpl)}</div>
+            </div>
+        </div>`;
+    const breakdown = k.clients && k.clients.length > 0 ? `
+        <div class="overflow-x-auto border border-gray-200 rounded-lg">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-50 border-b border-gray-200">
+                    <tr class="text-left">
+                        <th class="py-2.5 px-3 font-medium text-gray-600">Cliente</th>
+                        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Campagne</th>
+                        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Speso</th>
+                        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Click</th>
+                        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">CTR</th>
+                        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Lead</th>
+                        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">CPL</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    ${k.clients.map(c => `
+                    <tr class="hover:bg-gray-50">
+                        <td class="py-3 px-3 font-medium text-gray-900">${escHtml(c.nome)}</td>
+                        <td class="py-3 px-3 text-right text-gray-700">${kpiFmtNum(c.campaignCount)}</td>
+                        <td class="py-3 px-3 text-right text-gray-700">${kpiFmtMoney(c.spend)}</td>
+                        <td class="py-3 px-3 text-right text-gray-700">${kpiFmtNum(c.clicks)}</td>
+                        <td class="py-3 px-3 text-right text-gray-700">${kpiFmtPct(c.ctr)}</td>
+                        <td class="py-3 px-3 text-right font-semibold text-gray-900">${kpiFmtNum(c.leads)}</td>
+                        <td class="py-3 px-3 text-right text-gray-700">${kpiFmtCpl(c.cpl)}</td>
+                    </tr>`).join('')}
+                </tbody>
+            </table>
+        </div>
+        <p class="text-xs text-gray-400 mt-2">Su ${k.campaignCount} campagne · ${k.clientCount} cliente/i</p>
+    ` : '';
+    content.innerHTML = totalCards + breakdown;
+}
+
+// Render della riga KPI compatta per una card libreria (HTML string)
+function renderVideoKpiInline(videoId) {
+    const k = videoKpisMap[videoId];
+    if (!k) return '';
+    const clientLabel = k.clientCount === 1 ? '1 cliente' : `${k.clientCount} clienti`;
+    return `
+        <div class="mt-2 pt-2 border-t border-gray-100 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            <span class="text-gray-600">💰 <span class="font-medium text-gray-900">${kpiFmtMoney(k.spend)}</span></span>
+            <span class="text-gray-400">·</span>
+            <span class="text-gray-600">🖱 ${kpiFmtNum(k.clicks)} click</span>
+            <span class="text-gray-400">·</span>
+            <span class="text-gray-600">${kpiFmtPct(k.ctr)} CTR</span>
+            <span class="text-gray-400">·</span>
+            <span class="text-gray-700">★ <span class="font-semibold text-gray-900">${kpiFmtNum(k.leads)} lead</span></span>
+            <span class="text-gray-400">·</span>
+            <span class="text-gray-600">${kpiFmtCpl(k.cpl)}/lead</span>
+            <span class="text-gray-400">·</span>
+            <span class="text-gray-500">${clientLabel}</span>
+        </div>`;
+}
+
 // Wrapper sicuro: usa l'item da metaData (no problemi di escape con nomi/URL)
 function openAdPreviewByIndex(idx) {
     const item = (metaData.items || [])[idx];
@@ -4155,6 +4361,8 @@ async function selectMetaAdAccount(id, name) {
 // INIT — al caricamento: carica libreria + ricostruisci widget da video pending
 // ============================================================
 document.addEventListener('DOMContentLoaded', async () => {
+    initKpiDateRange();   // imposta date picker da localStorage (o default 30g)
+    loadVideoKpis();      // fetch KPI in parallelo (non bloccante)
     await loadLibreria();
     // Carica lista clienti silenziosamente (no rendering) per aggiornare il pallino
     // del nav "Clienti" e mostrare subito gli ad pending senza dover aprire la tab.

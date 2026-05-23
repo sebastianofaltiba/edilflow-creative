@@ -698,4 +698,178 @@ router.patch("/campaign-link/:fbCampaignId", async (req: Request, res: Response)
   }
 });
 
+/**
+ * Cache insights aggregati per ad account (livello campagna).
+ * Le metriche FB sono "current" ma cambiano lentamente — 5 min e' un buon trade-off.
+ */
+const INSIGHTS_TTL_MS = 5 * 60 * 1000;
+interface CampaignInsights {
+  spend: number;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  leads: number;
+}
+const insightsCache = new Map<string, { fetchedAt: number; byCampaignId: Map<string, CampaignInsights> }>();
+
+async function getInsightsForAccount(adAccountId: string, since: string, until: string, token: string): Promise<Map<string, CampaignInsights>> {
+  const cacheKey = `${adAccountId}:${since}:${until}`;
+  const cached = insightsCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < INSIGHTS_TTL_MS) return cached.byCampaignId;
+
+  const timeRange = JSON.stringify({ since, until });
+  const fields = "campaign_id,spend,clicks,impressions,ctr,actions";
+  const url = `https://graph.facebook.com/${GRAPH_VERSION}/${adAccountId}/insights?level=campaign&fields=${encodeURIComponent(fields)}&time_range=${encodeURIComponent(timeRange)}&limit=200&access_token=${encodeURIComponent(token)}`;
+
+  const result = new Map<string, CampaignInsights>();
+  try {
+    const fbRes = await fetch(url);
+    const json: any = await fbRes.json();
+    if (!fbRes.ok || json.error) {
+      console.warn(`Insights fetch failed for ${adAccountId}:`, json?.error?.message || fbRes.status);
+      insightsCache.set(cacheKey, { fetchedAt: Date.now(), byCampaignId: result });
+      return result;
+    }
+    for (const row of (json.data || []) as any[]) {
+      const leadAction = Array.isArray(row.actions)
+        ? row.actions.find((a: any) => a.action_type === "lead")
+        : null;
+      result.set(String(row.campaign_id), {
+        spend:       row.spend       != null ? Number(row.spend)       : 0,
+        clicks:      row.clicks      != null ? Number(row.clicks)      : 0,
+        impressions: row.impressions != null ? Number(row.impressions) : 0,
+        ctr:         row.ctr         != null ? Number(row.ctr)         : 0,
+        leads:       leadAction      != null ? Number(leadAction.value): 0,
+      });
+    }
+  } catch (e) {
+    console.warn(`Insights fetch exception for ${adAccountId}:`, e instanceof Error ? e.message : e);
+  }
+  insightsCache.set(cacheKey, { fetchedAt: Date.now(), byCampaignId: result });
+  return result;
+}
+
+/**
+ * GET /api/meta/videos-kpis?since&until
+ *
+ * Aggrega le KPI Meta Ads di tutti i Video con almeno una campagna linkata
+ * (MetaCampaignLink.status='linked'). Stessi 5 indicatori delle campagne:
+ *   spend, clicks, impressions/ctr, leads, cpl.
+ *
+ * Risposta: { [videoId]: { spend, clicks, impressions, ctr, leads, cpl,
+ *   campaignCount, clientCount, clients: [{ id, nome, spend, clicks, ctr, leads, cpl, campaignCount }] } }
+ *
+ * Performance: 1 sola chiamata Graph /insights per ad account (cache 5 min lato server).
+ */
+router.get("/videos-kpis", async (req: Request, res: Response): Promise<void> => {
+  const token = await requireToken(res);
+  if (!token) return;
+
+  const range = parseDateRange(req, res);
+  if (!range) return;
+
+  try {
+    // Trova tutti i link "linked" insieme al client (per metaAdAccountId) e nome video
+    const links = await prisma.metaCampaignLink.findMany({
+      where: { status: "linked", videoId: { not: null } },
+      include: {
+        client: { select: { id: true, name: true, metaAdAccountId: true } },
+      },
+    });
+    if (links.length === 0) { res.json({}); return; }
+
+    // Raggruppa per adAccountId per minimizzare chiamate FB
+    const accountIds = Array.from(new Set(
+      links.map(l => l.client.metaAdAccountId).filter((x): x is string => !!x)
+    ));
+
+    // Fetch parallelo degli insights per ogni ad account (cacheato 5 min)
+    const insightsByAccount = new Map<string, Map<string, CampaignInsights>>();
+    await Promise.all(accountIds.map(async (acc) => {
+      const m = await getInsightsForAccount(acc, range.since, range.until, token);
+      insightsByAccount.set(acc, m);
+    }));
+
+    // Aggregazione: per ogni (videoId, clientId) somma insights delle sue campagne
+    interface ClientAgg {
+      id: string; nome: string;
+      spend: number; clicks: number; impressions: number; leads: number;
+      campaignCount: number;
+    }
+    interface VideoAgg {
+      spend: number; clicks: number; impressions: number; leads: number;
+      campaignCount: number;
+      clientsMap: Map<string, ClientAgg>;
+    }
+    const byVideo = new Map<string, VideoAgg>();
+
+    for (const link of links) {
+      const accId = link.client.metaAdAccountId;
+      if (!accId || !link.videoId) continue;
+      const insMap = insightsByAccount.get(accId);
+      const ins = insMap?.get(link.fbCampaignId);
+      if (!ins) {
+        // La campagna è linked ma non ha insights nel periodo (es. fuori da quando era attiva).
+        // Contiamo comunque la campagna nel count, ma con zero KPI.
+      }
+      const spend  = ins?.spend  ?? 0;
+      const clicks = ins?.clicks ?? 0;
+      const imps   = ins?.impressions ?? 0;
+      const leads  = ins?.leads  ?? 0;
+
+      const v = byVideo.get(link.videoId) || {
+        spend: 0, clicks: 0, impressions: 0, leads: 0,
+        campaignCount: 0,
+        clientsMap: new Map(),
+      };
+      v.spend       += spend;
+      v.clicks      += clicks;
+      v.impressions += imps;
+      v.leads       += leads;
+      v.campaignCount += 1;
+
+      const c = v.clientsMap.get(link.clientId) || {
+        id: link.clientId, nome: link.client.name,
+        spend: 0, clicks: 0, impressions: 0, leads: 0,
+        campaignCount: 0,
+      };
+      c.spend       += spend;
+      c.clicks      += clicks;
+      c.impressions += imps;
+      c.leads       += leads;
+      c.campaignCount += 1;
+      v.clientsMap.set(link.clientId, c);
+
+      byVideo.set(link.videoId, v);
+    }
+
+    // Serializza con CTR/CPL calcolati
+    const out: Record<string, any> = {};
+    for (const [videoId, v] of byVideo.entries()) {
+      const ctr = v.impressions > 0 ? (v.clicks / v.impressions) * 100 : 0;
+      const cpl = v.leads > 0 ? v.spend / v.leads : null;
+      const clients = Array.from(v.clientsMap.values())
+        .map(c => ({
+          id: c.id, nome: c.nome,
+          spend: c.spend, clicks: c.clicks, impressions: c.impressions, leads: c.leads,
+          ctr: c.impressions > 0 ? (c.clicks / c.impressions) * 100 : 0,
+          cpl: c.leads > 0 ? c.spend / c.leads : null,
+          campaignCount: c.campaignCount,
+        }))
+        .sort((a, b) => b.spend - a.spend);
+      out[videoId] = {
+        spend: v.spend, clicks: v.clicks, impressions: v.impressions, leads: v.leads,
+        ctr, cpl,
+        campaignCount: v.campaignCount,
+        clientCount: clients.length,
+        clients,
+      };
+    }
+    res.json(out);
+  } catch (e) {
+    console.error("videos-kpis error:", e);
+    res.status(500).json({ error: "Errore aggregazione KPI video" });
+  }
+});
+
 export default router;

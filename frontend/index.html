@@ -1398,6 +1398,13 @@ function autoResizeAll(selector) {
 // NAVIGATION
 // ============================================================
 function showPage(pageId) {
+    // Se l'utente sta lasciando la scheda cliente con modifiche non salvate, conferma
+    const currentPageId = document.querySelector('.page.active')?.id;
+    if (currentPageId === 'page-cliente-detail' && pageId !== 'page-cliente-detail') {
+        if (!confirmLeaveClienteIfDirty()) return;
+        clienteFormDirty = false;
+        editingClienteId = null;
+    }
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.getElementById(pageId).classList.add('active');
     document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
@@ -3358,6 +3365,16 @@ function renderClienti() {
 }
 
 let editingClienteId = null;
+let clienteFormDirty = false;   // true se l'utente ha modificato qualcosa senza salvare
+
+// Marca il form come "sporco". Chiamato dal listener `input` sul container.
+function markClienteFormDirty() { clienteFormDirty = true; }
+
+// Verifica unsaved changes. Restituisce true se si puo' uscire, false se annullato.
+function confirmLeaveClienteIfDirty() {
+    if (!clienteFormDirty) return true;
+    return confirm('Hai modifiche non salvate sulla scheda cliente.\n\nUscire senza salvare?');
+}
 
 function openNuovoCliente() {
     document.getElementById('cliente-edit-id').value = '';
@@ -3432,6 +3449,8 @@ function openClienteDetail(id) {
     renderMetaStatus(c);
     // Inizializza mappa con i dati attuali del cliente
     renderClienteMap(c.latitude, c.longitude, c.raggioKm || 30, c.indirizzo);
+    // Reset dirty (i populate sopra non sono "modifiche utente")
+    clienteFormDirty = false;
 }
 
 // ---- Mappa Leaflet con marker + cerchio raggio ----
@@ -3550,6 +3569,7 @@ function pickAddressSuggestion(idx) {
     if (!it) return;
     document.getElementById('edit-cliente-indirizzo').value = it.displayName;
     _addressPickedLatLng = { lat: it.lat, lon: it.lon };
+    markClienteFormDirty();
     hideAddressSuggestions();
     // Aggiorna mappa subito senza aspettare il salvataggio
     const raggio = parseInt(document.getElementById('edit-cliente-raggio').value, 10) || 30;
@@ -4368,6 +4388,8 @@ function closeAdPreview() {
 }
 
 function backToClienti() {
+    if (!confirmLeaveClienteIfDirty()) return;
+    clienteFormDirty = false;
     editingClienteId = null;
     showPage('page-clienti');
 }
@@ -4414,6 +4436,7 @@ async function saveClienteEdit() {
         }
         const updated = await resp.json();
         _addressPickedLatLng = null;
+        clienteFormDirty = false;   // salvato, niente piu' modifiche pending
         await loadClienti();
         // Ridisegna la mappa con la lat/lng eventualmente aggiornata dal backend
         renderClienteMap(updated.latitude, updated.longitude, updated.raggioKm || 30, updated.indirizzo);
@@ -4558,6 +4581,23 @@ async function selectMetaAdAccount(id, name) {
 // INIT — al caricamento: carica libreria + ricostruisci widget da video pending
 // ============================================================
 document.addEventListener('DOMContentLoaded', async () => {
+    // Dirty-form: ogni modifica nel form scheda cliente marca lo state come "sporco"
+    const clienteDetailPage = document.getElementById('page-cliente-detail');
+    if (clienteDetailPage) {
+        clienteDetailPage.addEventListener('input', (e) => {
+            if (!editingClienteId) return;
+            const t = e.target;
+            // Solo input/textarea/select del form, NON il date picker KPI/altri
+            if (!t || !['INPUT','TEXTAREA','SELECT'].includes(t.tagName)) return;
+            if (!t.id || !t.id.startsWith('edit-cliente-')) return;
+            markClienteFormDirty();
+        });
+    }
+    // beforeunload: avvisa il browser di mostrare il prompt nativo prima di chiudere/refreshare
+    window.addEventListener('beforeunload', (e) => {
+        if (clienteFormDirty) { e.preventDefault(); e.returnValue = ''; }
+    });
+
     initKpiDateRange();   // imposta date picker da localStorage (o default 30g)
     loadVideoKpis();      // fetch KPI in parallelo (non bloccante)
     await loadLibreria();

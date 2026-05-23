@@ -68,6 +68,7 @@ model USP {
   description     String
   videos          Video[]
   kpis            KPI[]
+  clients         Client[] @relation("ClientUSPs")
   createdAt       DateTime @default(now())
 }
 
@@ -88,6 +89,7 @@ model Client {
   kpis              KPI[]
   metaAdLinks       MetaAdLink[]
   metaCampaignLinks MetaCampaignLink[]
+  usps              USP[]    @relation("ClientUSPs")  // USP applicabili al cliente
   createdAt         DateTime @default(now())
 }
 

@@ -40,6 +40,7 @@ function serializeClient(c: any, pendingCount?: number) {
     longitude: c.longitude,
     metaAdAccountId: c.metaAdAccountId,
     metaAdAccountName: c.metaAdAccountName,
+    usps: Array.isArray(c.usps) ? c.usps.map((u: any) => ({ id: u.id, label: u.label })) : [],
     pendingCampaignsCount: pendingCount,
     createdAt: c.createdAt,
   };
@@ -79,6 +80,7 @@ router.get("/", async (_req: Request, res: Response) => {
       orderBy: { name: "asc" },
       include: {
         _count: { select: { metaCampaignLinks: { where: { status: "pending" } } } },
+        usps:   { select: { id: true, label: true }, orderBy: { label: "asc" } },
       },
     });
     res.json(clienti.map(c => serializeClient(c, c._count.metaCampaignLinks)));
@@ -121,7 +123,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
 router.put("/:id", async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { nome, referente, indirizzo, raggioKm, budgetGiornaliero, metaAdAccountId, metaAdAccountName, latitude, longitude } = req.body;
+    const { nome, referente, indirizzo, raggioKm, budgetGiornaliero, metaAdAccountId, metaAdAccountName, latitude, longitude, uspIds } = req.body;
 
     const existing = await prisma.client.findUnique({ where: { id } });
     if (!existing) {
@@ -163,7 +165,10 @@ router.put("/:id", async (req: Request, res: Response): Promise<void> => {
         longitude: lon,
         metaAdAccountId:    metaAdAccountId   !== undefined ? (metaAdAccountId   || null) : existing.metaAdAccountId,
         metaAdAccountName:  metaAdAccountName !== undefined ? (metaAdAccountName || null) : existing.metaAdAccountName,
+        // Multi-select USP: set() sostituisce completamente le relazioni esistenti
+        ...(Array.isArray(uspIds) ? { usps: { set: uspIds.map((id: string) => ({ id })) } } : {}),
       },
+      include: { usps: { select: { id: true, label: true }, orderBy: { label: "asc" } } },
     });
     res.json(serializeClient(c));
   } catch (e) {

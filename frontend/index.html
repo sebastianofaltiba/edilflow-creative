@@ -1072,6 +1072,15 @@
                 <input type="number" id="edit-cliente-budget" class="content-input" placeholder="50" min="0" step="0.01">
             </div>
 
+            <!-- USP applicabili al cliente (multi-select) -->
+            <div class="content-section">
+                <div class="content-label">USP applicabili</div>
+                <div id="edit-cliente-usps-chips" class="flex flex-wrap gap-2 mb-3 mt-2"></div>
+                <select id="edit-cliente-add-usp" onchange="addUspToCliente(this.value)" class="content-input" style="font-size:14px;">
+                    <option value="">— Aggiungi USP —</option>
+                </select>
+            </div>
+
                 </div>
                 <!-- Colonna mappa: 1/3 di larghezza su desktop -->
                 <div class="lg:col-span-1">
@@ -3366,6 +3375,7 @@ function renderClienti() {
 
 let editingClienteId = null;
 let clienteFormDirty = false;   // true se l'utente ha modificato qualcosa senza salvare
+let editingClienteUspIds = [];  // USP selezionate per il cliente corrente
 
 // Marca il form come "sporco". Chiamato dal listener `input` sul container.
 function markClienteFormDirty() { clienteFormDirty = true; }
@@ -3425,10 +3435,18 @@ async function submitCliente(e) {
 }
 
 // ---- Pagina dettaglio cliente (full page, come video detail) ----
-function openClienteDetail(id) {
+async function openClienteDetail(id) {
     const c = clientiList.find(x => x.id === id);
     if (!c) return;
     editingClienteId = id;
+
+    // Assicurati che loadedUsps sia popolato per la select USP del cliente
+    if (!loadedUsps || loadedUsps.length === 0) {
+        try {
+            const r = await fetch(API_BASE + '/usp');
+            if (r.ok) loadedUsps = await r.json();
+        } catch(_) {}
+    }
 
     // Mostra la pagina dedicata
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -3446,11 +3464,61 @@ function openClienteDetail(id) {
     document.getElementById('edit-cliente-geo-status').textContent = '';
     clearError('error-edit-cliente');
 
+    // USP applicabili: carica tutte le USP esistenti e popola chips + select
+    editingClienteUspIds = (c.usps || []).map(u => u.id);
+    renderClienteUspsUI();
+
     renderMetaStatus(c);
     // Inizializza mappa con i dati attuali del cliente
     renderClienteMap(c.latitude, c.longitude, c.raggioKm || 30, c.indirizzo);
     // Reset dirty (i populate sopra non sono "modifiche utente")
     clienteFormDirty = false;
+}
+
+// Render delle chips USP selezionate + popolazione del select "Aggiungi"
+function renderClienteUspsUI() {
+    const chipsEl  = document.getElementById('edit-cliente-usps-chips');
+    const selectEl = document.getElementById('edit-cliente-add-usp');
+    if (!chipsEl || !selectEl) return;
+
+    // Lista USP disponibili (loadedUsps caricata dalla pagina USP, fallback a fetch)
+    const all = loadedUsps && loadedUsps.length > 0 ? loadedUsps : [];
+    const selectedSet = new Set(editingClienteUspIds);
+
+    // Chips: per ogni USP selezionata mostra una pill con X per rimuovere
+    chipsEl.innerHTML = editingClienteUspIds.length === 0
+        ? '<span class="text-xs text-gray-400 italic">Nessuna USP selezionata</span>'
+        : editingClienteUspIds.map(id => {
+            const u = all.find(x => x.id === id);
+            const label = u ? u.label : `(usp ${id.slice(0,4)}…)`;
+            return `
+                <span class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 border border-blue-200 rounded-full text-xs">
+                    <span class="text-blue-900">${escHtml(label)}</span>
+                    <button onclick="removeUspFromCliente('${escHtml(id)}')" class="text-blue-600 hover:text-red-600 ml-0.5" title="Rimuovi" type="button">✕</button>
+                </span>`;
+        }).join('');
+
+    // Select: mostra solo le USP NON ancora selezionate
+    const available = all.filter(u => !selectedSet.has(u.id));
+    selectEl.innerHTML = available.length === 0
+        ? '<option value="">— Tutte le USP gia\' selezionate —</option>'
+        : '<option value="">— Aggiungi USP —</option>' +
+          available.map(u => `<option value="${escHtml(u.id)}">${escHtml(u.label)}</option>`).join('');
+    selectEl.disabled = available.length === 0;
+}
+
+function addUspToCliente(uspId) {
+    if (!uspId) return;
+    if (editingClienteUspIds.includes(uspId)) return;
+    editingClienteUspIds.push(uspId);
+    markClienteFormDirty();
+    renderClienteUspsUI();
+}
+
+function removeUspFromCliente(uspId) {
+    editingClienteUspIds = editingClienteUspIds.filter(id => id !== uspId);
+    markClienteFormDirty();
+    renderClienteUspsUI();
 }
 
 // ---- Mappa Leaflet con marker + cerchio raggio ----
@@ -4420,6 +4488,7 @@ async function saveClienteEdit() {
             referente: referente || null,
             indirizzo: indirizzo || null,
             raggioKm, budgetGiornaliero,
+            uspIds: [...editingClienteUspIds],
         };
         if (_addressPickedLatLng) {
             body.latitude  = _addressPickedLatLng.lat;

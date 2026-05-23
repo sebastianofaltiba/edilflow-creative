@@ -45,6 +45,33 @@ function serializeClient(c: any, pendingCount?: number) {
   };
 }
 
+/**
+ * GET /api/clienti/geocode-suggest?q=...
+ * Autocomplete: chiama Nominatim e restituisce fino a 5 suggerimenti (Italia).
+ * Endpoint pubblico, ma SUGGERIMENTO: chiamarlo con debounce (>= 300ms) lato
+ * frontend per rispettare il rate limit Nominatim (1 req/sec).
+ */
+router.get("/geocode-suggest", async (req: Request, res: Response): Promise<void> => {
+  const q = String(req.query.q || "").trim();
+  if (q.length < 3) { res.json([]); return; }
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&countrycodes=it&q=${encodeURIComponent(q)}`;
+    const resp = await fetch(url, { headers: { "User-Agent": "EdilFlow/1.0" } });
+    if (!resp.ok) { res.json([]); return; }
+    const data: any = await resp.json();
+    const items = Array.isArray(data) ? data.map((d: any) => ({
+      displayName: d.display_name,
+      lat: parseFloat(d.lat),
+      lon: parseFloat(d.lon),
+      type: d.type,
+    })).filter((d: any) => !Number.isNaN(d.lat) && !Number.isNaN(d.lon)) : [];
+    res.json(items);
+  } catch (e) {
+    console.warn("Geocode-suggest failed:", e instanceof Error ? e.message : e);
+    res.json([]);
+  }
+});
+
 // GET /api/clienti
 router.get("/", async (_req: Request, res: Response) => {
   try {
@@ -94,7 +121,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
 router.put("/:id", async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { nome, referente, indirizzo, raggioKm, budgetGiornaliero, metaAdAccountId, metaAdAccountName } = req.body;
+    const { nome, referente, indirizzo, raggioKm, budgetGiornaliero, metaAdAccountId, metaAdAccountName, latitude, longitude } = req.body;
 
     const existing = await prisma.client.findUnique({ where: { id } });
     if (!existing) {
@@ -102,12 +129,18 @@ router.put("/:id", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Geocoding solo se l'indirizzo e' cambiato (o si sta valorizzando ex novo)
+    // Logica geocoding:
+    // - se il client passa esplicitamente latitude/longitude (es. dopo aver scelto
+    //   da autocomplete) li usiamo direttamente, niente chiamata a Nominatim.
+    // - altrimenti, se l'indirizzo e' cambiato, geocodifichiamo lato server.
     const newIndirizzo = indirizzo !== undefined ? (indirizzo?.trim() || null) : existing.indirizzo;
     const indirizzoChanged = indirizzo !== undefined && newIndirizzo !== existing.indirizzo;
     let lat = existing.latitude;
     let lon = existing.longitude;
-    if (indirizzoChanged) {
+    if (latitude !== undefined && longitude !== undefined) {
+      lat = (latitude == null) ? null : Number(latitude);
+      lon = (longitude == null) ? null : Number(longitude);
+    } else if (indirizzoChanged) {
       if (newIndirizzo) {
         const geo = await geocodeAddress(newIndirizzo);
         lat = geo?.lat ?? null;

@@ -1043,13 +1043,20 @@
                 <input type="text" id="edit-cliente-referente" class="content-input" placeholder="Es. Mario Rossi">
             </div>
 
-            <!-- INDIRIZZO -->
+            <!-- INDIRIZZO con autocomplete Nominatim -->
             <div class="content-section">
                 <div class="content-label">Indirizzo
                     <span id="edit-cliente-geo-status" class="text-xs text-gray-400 font-normal ml-2"></span>
                 </div>
-                <input type="text" id="edit-cliente-indirizzo" class="content-input" placeholder="Es. Via Roma 1, Milano"
-                    onchange="onClienteAddressChange()" onblur="onClienteAddressChange()">
+                <div class="relative">
+                    <input type="text" id="edit-cliente-indirizzo" class="content-input" placeholder="Es. Via Roma 1, Milano"
+                        autocomplete="off"
+                        oninput="onClienteAddressInput()"
+                        onchange="onClienteAddressChange()"
+                        onblur="setTimeout(() => { hideAddressSuggestions(); onClienteAddressChange(); }, 200)">
+                    <div id="edit-cliente-address-suggestions"
+                         class="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-20 max-h-72 overflow-y-auto hidden"></div>
+                </div>
             </div>
 
             <!-- RAGGIO -->
@@ -3499,6 +3506,63 @@ function onClienteAddressChange() {
     }
 }
 
+// ---- AUTOCOMPLETE INDIRIZZO (Nominatim via backend) ----
+// Lat/lng pre-geocodato quando l'utente seleziona dal dropdown: evita doppio geocoding al save.
+let _addressPickedLatLng = null;
+let _addressSuggestTimer = null;
+
+function onClienteAddressInput() {
+    const q = document.getElementById('edit-cliente-indirizzo').value.trim();
+    // Se l'utente continua a scrivere dopo aver selezionato, invalidiamo il pick
+    _addressPickedLatLng = null;
+    if (_addressSuggestTimer) clearTimeout(_addressSuggestTimer);
+    if (q.length < 3) { hideAddressSuggestions(); return; }
+    // Debounce 350ms — rispetta rate limit Nominatim e riduce chiamate inutili
+    _addressSuggestTimer = setTimeout(() => fetchAddressSuggestions(q), 350);
+}
+
+async function fetchAddressSuggestions(q) {
+    try {
+        const resp = await fetch(`${API_BASE}/clienti/geocode-suggest?q=${encodeURIComponent(q)}`);
+        if (!resp.ok) { hideAddressSuggestions(); return; }
+        const items = await resp.json();
+        renderAddressSuggestions(items);
+    } catch(_) { hideAddressSuggestions(); }
+}
+
+function renderAddressSuggestions(items) {
+    const box = document.getElementById('edit-cliente-address-suggestions');
+    if (!items || items.length === 0) { hideAddressSuggestions(); return; }
+    box.innerHTML = items.map((it, idx) => `
+        <div class="px-3 py-2 hover:bg-blue-50 cursor-pointer text-sm border-b border-gray-100 last:border-b-0"
+             onmousedown="event.preventDefault(); pickAddressSuggestion(${idx})"
+             data-suggest-idx="${idx}">
+            <div class="text-gray-900 truncate">${escHtml(it.displayName)}</div>
+        </div>`).join('');
+    box.dataset.items = JSON.stringify(items);
+    box.classList.remove('hidden');
+}
+
+function pickAddressSuggestion(idx) {
+    const box = document.getElementById('edit-cliente-address-suggestions');
+    const items = JSON.parse(box.dataset.items || '[]');
+    const it = items[idx];
+    if (!it) return;
+    document.getElementById('edit-cliente-indirizzo').value = it.displayName;
+    _addressPickedLatLng = { lat: it.lat, lon: it.lon };
+    hideAddressSuggestions();
+    // Aggiorna mappa subito senza aspettare il salvataggio
+    const raggio = parseInt(document.getElementById('edit-cliente-raggio').value, 10) || 30;
+    renderClienteMap(it.lat, it.lon, raggio, it.displayName);
+    document.getElementById('edit-cliente-geo-status').innerHTML =
+        '<span class="text-blue-600">📍 Posizione selezionata — salva per confermare</span>';
+}
+
+function hideAddressSuggestions() {
+    const box = document.getElementById('edit-cliente-address-suggestions');
+    if (box) box.classList.add('hidden');
+}
+
 function renderMetaStatus(c) {
     const statusEl   = document.getElementById('cliente-meta-status');
     const btnLabel   = document.getElementById('btn-meta-connect-label');
@@ -4327,21 +4391,29 @@ async function saveClienteEdit() {
     btn.disabled = true; btn.textContent = 'Salvataggio…';
 
     try {
+        // Se l'utente ha selezionato un suggerimento dall'autocomplete, inviamo
+        // anche lat/lng cosi' il backend evita di rifare la chiamata Nominatim.
+        const body = {
+            nome,
+            referente: referente || null,
+            indirizzo: indirizzo || null,
+            raggioKm, budgetGiornaliero,
+        };
+        if (_addressPickedLatLng) {
+            body.latitude  = _addressPickedLatLng.lat;
+            body.longitude = _addressPickedLatLng.lon;
+        }
         const resp = await fetch(API_BASE + '/clienti/' + editingClienteId, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                nome,
-                referente: referente || null,
-                indirizzo: indirizzo || null,
-                raggioKm, budgetGiornaliero,
-            }),
+            body: JSON.stringify(body),
         });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
             throw new Error(err.error || 'Errore ' + resp.status);
         }
         const updated = await resp.json();
+        _addressPickedLatLng = null;
         await loadClienti();
         // Ridisegna la mappa con la lat/lng eventualmente aggiornata dal backend
         renderClienteMap(updated.latitude, updated.longitude, updated.raggioKm || 30, updated.indirizzo);

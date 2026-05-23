@@ -8,6 +8,8 @@
     <!-- Leaflet (mappa OpenStreetMap, no API key) per la sezione cliente -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Chart.js per il grafico KPI giornaliere -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <style>
         .modal-overlay {
             display: none;
@@ -1137,6 +1139,14 @@
                     <div class="content-label mt-3">📍 Area d'azione</div>
                     <div id="edit-cliente-map" class="mt-2 rounded-lg border border-gray-200" style="height: 360px; background:#f3f4f6;"></div>
                     <p id="edit-cliente-map-hint" class="text-xs text-gray-400 mt-2"></p>
+
+                    <!-- Video suggeriti per questo cliente -->
+                    <div id="edit-cliente-suggestions" class="mt-5">
+                        <div class="content-label">🎬 Video suggeriti</div>
+                        <div id="edit-cliente-suggestions-list" class="mt-2 space-y-2">
+                            <p class="text-xs text-gray-400">Caricamento…</p>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -1182,6 +1192,13 @@
                         Solo attive
                     </label>
                     <button onclick="reloadCurrentMetaLevel()" class="ml-auto px-3 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded text-sm hover:bg-blue-100">Aggiorna</button>
+                </div>
+                <!-- Grafico KPI giornaliere (lead + CPL) -->
+                <div id="cliente-chart-wrapper" class="mb-4" style="display:none;">
+                    <div class="border border-gray-200 rounded-lg p-3 bg-white">
+                        <div class="text-xs text-gray-500 mb-2">Andamento lead e CPL nel periodo</div>
+                        <canvas id="cliente-chart" style="max-height: 220px;"></canvas>
+                    </div>
                 </div>
                 <div id="campaigns-list" class="text-sm text-gray-400 text-center py-8">Caricamento campagne…</div>
             </div>
@@ -3643,6 +3660,8 @@ async function openClienteDetail(id) {
     renderMetaStatus(c);
     // Inizializza mappa con i dati attuali del cliente
     renderClienteMap(c.latitude, c.longitude, c.raggioKm || 30, c.indirizzo);
+    // Carica video suggeriti (best-effort, async)
+    loadClienteSuggestions();
     // Reset dirty (i populate sopra non sono "modifiche utente")
     clienteFormDirty = false;
 }
@@ -3849,6 +3868,139 @@ function renderMetaStatus(c) {
     }
 }
 
+// ---- GRAFICO ANDAMENTO KPI giornaliero (lead + CPL) ----
+let _clienteChart = null;
+
+async function renderClienteChart() {
+    const wrapper = document.getElementById('cliente-chart-wrapper');
+    const canvas  = document.getElementById('cliente-chart');
+    if (!wrapper || !canvas || !editingClienteId) return;
+    const range = getDateRange();
+    if (!range) return;
+
+    try {
+        const url = `${API_BASE}/meta/clienti/${encodeURIComponent(editingClienteId)}/kpis-timeseries?since=${range.since}&until=${range.until}`;
+        const resp = await fetch(url);
+        if (!resp.ok) { wrapper.style.display = 'none'; return; }
+        const series = await resp.json();
+        if (!Array.isArray(series) || series.length === 0) { wrapper.style.display = 'none'; return; }
+        wrapper.style.display = '';
+
+        const labels = series.map(s => s.date);
+        const leads  = series.map(s => s.leads || 0);
+        const cpls   = series.map(s => s.cpl);  // null se 0 lead
+
+        if (_clienteChart) { _clienteChart.destroy(); _clienteChart = null; }
+        _clienteChart = new Chart(canvas.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: 'Lead',
+                        data: leads,
+                        borderColor: '#2563eb',
+                        backgroundColor: 'rgba(37,99,235,0.12)',
+                        yAxisID: 'y1',
+                        tension: 0.25,
+                        pointRadius: 3,
+                    },
+                    {
+                        label: 'CPL (€)',
+                        data: cpls,
+                        borderColor: '#16a34a',
+                        backgroundColor: 'rgba(22,163,74,0.10)',
+                        yAxisID: 'y2',
+                        tension: 0.25,
+                        spanGaps: true,
+                        pointRadius: 3,
+                    },
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                scales: {
+                    x: { ticks: { font: { size: 10 } } },
+                    y1: { type: 'linear', position: 'left', beginAtZero: true,
+                          title: { display: true, text: 'Lead', font: { size: 10 } },
+                          ticks: { precision: 0, font: { size: 10 } } },
+                    y2: { type: 'linear', position: 'right', beginAtZero: true,
+                          title: { display: true, text: 'CPL (€)', font: { size: 10 } },
+                          ticks: { callback: v => v + ' €', font: { size: 10 } },
+                          grid: { drawOnChartArea: false } },
+                },
+                plugins: {
+                    legend: { position: 'top', labels: { font: { size: 11 } } },
+                    tooltip: { callbacks: {
+                        label: ctx => {
+                            const v = ctx.parsed.y;
+                            if (ctx.dataset.label === 'CPL (€)') return ` CPL: ${v == null ? '—' : v.toFixed(2) + ' €'}`;
+                            return ` Lead: ${v}`;
+                        }
+                    } }
+                }
+            }
+        });
+    } catch(e) {
+        console.warn('Errore grafico cliente:', e.message);
+        wrapper.style.display = 'none';
+    }
+}
+
+// ---- VIDEO SUGGERITI per il cliente ----
+async function loadClienteSuggestions() {
+    const listEl = document.getElementById('edit-cliente-suggestions-list');
+    if (!listEl || !editingClienteId) return;
+    listEl.innerHTML = '<p class="text-xs text-gray-400">Caricamento…</p>';
+    try {
+        const resp = await fetch(`${API_BASE}/clienti/${encodeURIComponent(editingClienteId)}/video-suggestions?limit=5`);
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            listEl.innerHTML = `<p class="text-xs text-gray-500">${escHtml(err.error || 'Errore')}</p>`;
+            return;
+        }
+        const data = await resp.json();
+        if (data.reason) {
+            listEl.innerHTML = `<p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-2">⚠ ${escHtml(data.reason)}</p>`;
+            return;
+        }
+        const items = data.suggestions || [];
+        if (items.length === 0) {
+            listEl.innerHTML = '<p class="text-xs text-gray-400">Nessun video disponibile (tutti i video compatibili sono già usati o in zone sovrapposte).</p>';
+            return;
+        }
+        listEl.innerHTML = items.map((v, i) => {
+            const cplLabel = v.neverUsed ? '<span class="text-[10px] px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded">Mai usato</span>' :
+                             (v.cpl != null ? `<span class="text-[11px] font-medium text-gray-700">${v.cpl.toFixed(2).replace('.', ',')} €/lead</span>` : '<span class="text-[10px] text-gray-400">— CPL</span>');
+            const usp = v.usp ? `<span class="text-[10px] text-gray-500"> · USP: ${escHtml(v.usp)}</span>` : '';
+            const actors = v.actors && v.actors.length ? `<span class="text-[10px] text-gray-500"> · ${escHtml(v.actors.slice(0,2).join(', '))}</span>` : '';
+            return `
+                <div class="flex items-center gap-2 p-2 rounded border border-gray-200 hover:bg-gray-50 cursor-pointer" onclick="openVideoById('${escHtml(v.id)}')">
+                    <span class="text-xs text-gray-400 w-4 text-right">${i+1}.</span>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs font-medium text-gray-900 truncate">${escHtml(v.name)}</p>
+                        <p class="truncate">${usp}${actors}</p>
+                    </div>
+                    ${cplLabel}
+                </div>`;
+        }).join('');
+    } catch(e) {
+        listEl.innerHTML = `<p class="text-xs text-red-600">Errore: ${escHtml(e.message)}</p>`;
+    }
+}
+
+// Apri video per id (helper riusato dalle suggestions)
+function openVideoById(videoId) {
+    const idx = loadedVideos.findIndex(v => v.id === videoId);
+    if (idx < 0) {
+        alert('Video non trovato in libreria locale. Vai in Libreria per visualizzarlo.');
+        return;
+    }
+    openVideoPlayer(idx);
+}
+
 // ---- CAMPAGNE PUBBLICITARIE (drill-down: campaigns → adsets → ads) ----
 // Solo lettura: i toggle sono visuali, niente scrittura su Facebook.
 let metaLevel = 'campaigns';                 // 'campaigns' | 'adsets' | 'ads'
@@ -3898,6 +4050,8 @@ async function loadClienteCampaigns() {
     metaLevel = 'campaigns';
     metaContext = { campaignId: null, campaignName: null, adsetId: null, adsetName: null };
     await reloadCurrentMetaLevel();
+    // Aggiorna anche il grafico KPI giornaliero (in parallelo, non bloccante)
+    renderClienteChart();
 }
 
 // Ricarica il livello attualmente visualizzato (cambia date / clic Aggiorna)
@@ -3934,7 +4088,9 @@ async function reloadCurrentMetaLevel() {
         renderCurrentMetaLevel();
         // A livello campaigns, dopo il sync MetaCampaignLink ricarico la lista clienti
         // per aggiornare pendingCampaignsCount e i pallini al nav / lista clienti.
+        // E aggiorno il grafico KPI giornaliero (segue gli stessi filtri date).
         if (metaLevel === 'campaigns') {
+            renderClienteChart();
             try {
                 const r = await fetch(API_BASE + '/clienti');
                 if (r.ok) {

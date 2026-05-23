@@ -969,4 +969,72 @@ router.get("/clienti-kpis", async (req: Request, res: Response): Promise<void> =
   }
 });
 
+/**
+ * GET /api/meta/clienti/:clientId/kpis-timeseries?since&until
+ *
+ * Restituisce KPI giornaliere del cliente nel periodo (per il grafico):
+ *   [{ date: "2026-05-01", spend, clicks, leads, cpl }, ...]
+ *
+ * Filtra solo le campagne linkate. Una sola chiamata FB con time_increment=1.
+ */
+router.get("/clienti/:clientId/kpis-timeseries", async (req: Request, res: Response): Promise<void> => {
+  const token = await requireToken(res);
+  if (!token) return;
+  const range = parseDateRange(req, res);
+  if (!range) return;
+
+  const { clientId } = req.params;
+  try {
+    const client = await prisma.client.findUnique({
+      where: { id: clientId },
+      include: {
+        metaCampaignLinks: { where: { status: "linked" }, select: { fbCampaignId: true } },
+      },
+    });
+    if (!client) { res.status(404).json({ error: "Cliente non trovato" }); return; }
+    const adAccountId = client.metaAdAccountId;
+    if (!adAccountId) { res.json([]); return; }
+    const linkedCampIds = new Set(client.metaCampaignLinks.map(l => l.fbCampaignId));
+    if (linkedCampIds.size === 0) { res.json([]); return; }
+
+    const timeRange = JSON.stringify(range);
+    const fields = "campaign_id,date_start,spend,clicks,impressions,actions";
+    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${adAccountId}/insights?level=campaign&time_increment=1&fields=${encodeURIComponent(fields)}&time_range=${encodeURIComponent(timeRange)}&limit=500&access_token=${encodeURIComponent(token)}`;
+
+    const fbRes = await fetch(url);
+    const json: any = await fbRes.json();
+    if (!fbRes.ok || json.error) {
+      res.status(502).json({ error: fbErrorMessage(json, fbRes.status) });
+      return;
+    }
+
+    // Aggrega per giorno SOLO le campagne linkate
+    const byDate = new Map<string, { spend: number; clicks: number; impressions: number; leads: number }>();
+    for (const row of (json.data || []) as any[]) {
+      if (!linkedCampIds.has(String(row.campaign_id))) continue;
+      const date = String(row.date_start);
+      const leadAction = Array.isArray(row.actions) ? row.actions.find((a: any) => a.action_type === "lead") : null;
+      const cur = byDate.get(date) || { spend: 0, clicks: 0, impressions: 0, leads: 0 };
+      cur.spend  += row.spend  != null ? Number(row.spend)  : 0;
+      cur.clicks += row.clicks != null ? Number(row.clicks) : 0;
+      cur.impressions += row.impressions != null ? Number(row.impressions) : 0;
+      cur.leads  += leadAction ? Number(leadAction.value) : 0;
+      byDate.set(date, cur);
+    }
+
+    const series = Array.from(byDate.entries())
+      .map(([date, v]) => ({
+        date,
+        spend: v.spend, clicks: v.clicks, impressions: v.impressions, leads: v.leads,
+        cpl: v.leads > 0 ? v.spend / v.leads : null,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    res.json(series);
+  } catch (e) {
+    console.error("kpis-timeseries error:", e);
+    res.status(500).json({ error: "Errore nel calcolo delle KPI giornaliere" });
+  }
+});
+
 export default router;

@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import prisma from "../prisma.js";
+import { getMetaToken } from "../services/SettingsService.js";
 
 const router = Router();
 
@@ -195,6 +196,207 @@ router.post("/:id/geocode", async (req: Request, res: Response): Promise<void> =
   } catch (e) {
     console.error("Geocode cliente error:", e);
     res.status(500).json({ error: "Errore nel geocoding" });
+  }
+});
+
+/**
+ * GET /api/clienti/:id/video-suggestions?limit=5
+ *
+ * Suggerisce video della libreria da utilizzare per il cliente.
+ * Criteri (AND):
+ *   1. Video con almeno una USP comune al cliente
+ *   2. NON gia' usato dal cliente attuale
+ *   3. Geograficamente libero: O mai usato in altri clienti, OPPURE
+ *      usato solo in clienti il cui raggio non interseca quello del cliente
+ *      attuale (distanza haversine > raggioA + raggioB)
+ *
+ * Ordinamento: CPL medio crescente (media tra i clienti che lo usano in
+ * altre zone). I video "mai usati" hanno CPL null e vanno in fondo.
+ */
+router.get("/:id/video-suggestions", async (req: Request, res: Response): Promise<void> => {
+  const { id } = req.params;
+  const limit = Math.max(1, Math.min(20, parseInt(String(req.query.limit || "5"), 10) || 5));
+  try {
+    const client = await prisma.client.findUnique({
+      where: { id },
+      include: { usps: { select: { id: true } } },
+    });
+    if (!client) { res.status(404).json({ error: "Cliente non trovato" }); return; }
+
+    const clientUspIds = client.usps.map(u => u.id);
+    if (clientUspIds.length === 0) {
+      res.json({ suggestions: [], reason: "Il cliente non ha USP applicabili. Aggiungi USP nella scheda." });
+      return;
+    }
+
+    // Tutti i video che hanno almeno una USP compatibile (status completed)
+    const candidateVideos = await prisma.video.findMany({
+      where: {
+        uspId: { in: clientUspIds },
+        status: "completed",
+      },
+      select: {
+        id: true, name: true, storageUrl: true,
+        usp: { select: { id: true, label: true } },
+        actors: { select: { actor: { select: { name: true } } } },
+        metaCampaignLinks: {
+          where: { status: "linked" },
+          select: {
+            clientId: true,
+            client: { select: { id: true, name: true, latitude: true, longitude: true, raggioKm: true } },
+          },
+        },
+      },
+    });
+
+    // Helper haversine
+    function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+      const R = 6371;
+      const toRad = (d: number) => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2
+              + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    // Per ogni video filtrato:
+    //   - escludi se usato dal cliente attuale
+    //   - se usato altrove, ogni cliente altrove deve essere geo-distante (no intersezione raggi)
+    interface VideoSuggestion {
+      id: string; name: string; usp: string | null; actors: string[];
+      neverUsed: boolean; usedBy: { id: string; name: string }[];
+      cpl: number | null; spend: number; leads: number;
+    }
+    const eligible: VideoSuggestion[] = [];
+    const myLat  = client.latitude;
+    const myLon  = client.longitude;
+    const myRad  = client.raggioKm ?? 30;
+
+    for (const v of candidateVideos) {
+      const otherUsages = v.metaCampaignLinks.filter(l => l.clientId !== id);
+      const usedByCurrent = v.metaCampaignLinks.some(l => l.clientId === id);
+      if (usedByCurrent) continue; // gia' assegnato
+
+      // Geo check: se ha usi altrove, devono essere tutti fuori dall'intersezione
+      if (otherUsages.length > 0) {
+        if (myLat == null || myLon == null) {
+          // Niente geo per il cliente attuale -> non possiamo decidere -> escludi conservativamente
+          continue;
+        }
+        let conflict = false;
+        for (const u of otherUsages) {
+          const oc = u.client;
+          if (oc.latitude == null || oc.longitude == null) continue; // se cliente altro senza geo, lo trattiamo come "non in conflitto"
+          const dist = haversineKm(myLat, myLon, oc.latitude, oc.longitude);
+          const minDistForNoOverlap = myRad + (oc.raggioKm ?? 30);
+          if (dist <= minDistForNoOverlap) { conflict = true; break; }
+        }
+        if (conflict) continue;
+      }
+
+      // Dedup clienti che usano il video
+      const usedByMap = new Map<string, { id: string; name: string }>();
+      for (const u of otherUsages) usedByMap.set(u.clientId, { id: u.clientId, name: u.client.name });
+
+      eligible.push({
+        id: v.id,
+        name: v.name,
+        usp: v.usp?.label || null,
+        actors: v.actors.map(a => a.actor.name).filter(Boolean),
+        neverUsed: otherUsages.length === 0,
+        usedBy: Array.from(usedByMap.values()),
+        cpl: null, spend: 0, leads: 0,
+      });
+    }
+
+    // Per ogni video usato altrove, calcola CPL medio:
+    // - per ogni altro cliente che lo usa, prendiamo spend totale / leads totali (dalle insights cache)
+    // - poi media dei CPL dei clienti (non globale: media delle medie per non favorire chi spende molto)
+    const token = await getMetaToken(); // best effort: se manca, restiamo con cpl=null
+    if (token) {
+      // raggruppa per adAccountId
+      const accIds = new Set<string>();
+      for (const v of eligible) {
+        for (const u of v.usedBy) {
+          // serve l'adAccountId del cliente "altro"
+          // (lo abbiamo nei dati candidateVideos.metaCampaignLinks)
+        }
+      }
+      // Soluzione semplice: fetch ad accounts dei clienti che usano questi video
+      const otherClientIds = Array.from(new Set(eligible.flatMap(v => v.usedBy.map(u => u.id))));
+      if (otherClientIds.length > 0) {
+        const otherClients = await prisma.client.findMany({
+          where: { id: { in: otherClientIds } },
+          select: { id: true, metaAdAccountId: true, metaCampaignLinks: { where: { status: "linked" }, select: { fbCampaignId: true, videoId: true } } },
+        });
+        // Lazy import della cache insights da meta.ts. Per non duplicare, faccio fetch diretto.
+        const today = new Date();
+        const since = new Date(today); since.setDate(today.getDate() - 90);
+        const fmt = (d: Date) => d.toISOString().slice(0, 10);
+        const timeRange = JSON.stringify({ since: fmt(since), until: fmt(today) });
+
+        // Mappa: videoId -> array di {clientId, spend, leads}
+        const usageByVideo = new Map<string, { spend: number; leads: number }[]>();
+        for (const oc of otherClients) {
+          if (!oc.metaAdAccountId) continue;
+          const fields = "campaign_id,spend,actions";
+          const url = `https://graph.facebook.com/v25.0/${oc.metaAdAccountId}/insights?level=campaign&fields=${encodeURIComponent(fields)}&time_range=${encodeURIComponent(timeRange)}&limit=200&access_token=${encodeURIComponent(token)}`;
+          try {
+            const r = await fetch(url);
+            const j: any = await r.json();
+            if (!r.ok || j.error) continue;
+            // Per ogni campagna linkata di questo cliente -> trova videoId
+            const linkByCampId = new Map<string, string>();
+            for (const l of oc.metaCampaignLinks) {
+              if (l.videoId) linkByCampId.set(l.fbCampaignId, l.videoId);
+            }
+            for (const row of (j.data || []) as any[]) {
+              const vid = linkByCampId.get(String(row.campaign_id));
+              if (!vid) continue;
+              const leadAction = Array.isArray(row.actions) ? row.actions.find((a: any) => a.action_type === "lead") : null;
+              const spend = row.spend ? Number(row.spend) : 0;
+              const leads = leadAction ? Number(leadAction.value) : 0;
+              const list = usageByVideo.get(vid) || [];
+              // Aggrega per (videoId, otherClientId): cerca se gia' esiste
+              // Per semplicita' raggruppiamo per videoId: ogni voce e' di un cliente unico, sommiamo qui
+              const lastForThisClient = list.find(x => (x as any)._cid === oc.id);
+              if (lastForThisClient) {
+                lastForThisClient.spend += spend;
+                lastForThisClient.leads += leads;
+              } else {
+                list.push({ ...{ _cid: oc.id }, spend, leads } as any);
+              }
+              usageByVideo.set(vid, list);
+            }
+          } catch (_) { /* skip */ }
+        }
+        // Calcola CPL medio per ogni video
+        for (const v of eligible) {
+          const usages = usageByVideo.get(v.id) || [];
+          const cpls = usages
+            .map(u => u.leads > 0 ? u.spend / u.leads : null)
+            .filter((x): x is number => x !== null);
+          if (cpls.length > 0) {
+            v.cpl = cpls.reduce((a, b) => a + b, 0) / cpls.length;
+            v.spend = usages.reduce((s, u) => s + u.spend, 0);
+            v.leads = usages.reduce((s, u) => s + u.leads, 0);
+          }
+        }
+      }
+    }
+
+    // Ordina: CPL crescente (null in fondo)
+    eligible.sort((a, b) => {
+      if (a.cpl == null && b.cpl == null) return a.name.localeCompare(b.name, "it");
+      if (a.cpl == null) return 1;
+      if (b.cpl == null) return -1;
+      return a.cpl - b.cpl;
+    });
+
+    res.json({ suggestions: eligible.slice(0, limit), totalEligible: eligible.length });
+  } catch (e) {
+    console.error("video-suggestions error:", e);
+    res.status(500).json({ error: "Errore nel calcolo dei video suggeriti" });
   }
 });
 

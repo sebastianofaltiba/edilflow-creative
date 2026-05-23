@@ -2,17 +2,18 @@ import { Router, Request, Response } from "express";
 import prisma from "../prisma.js";
 import { createFingerprint, uploadToMinio, createVideo, getPresignedUrl } from "../services/VideoService.js";
 import { findDuplicateVideo, computeAllSignatures } from "../services/VideoDeduplicationService.js";
+import { getMetaToken } from "../services/SettingsService.js";
 import { triggerAnalysis } from "./videos.js";
 
 const router = Router();
 
 const GRAPH_VERSION = "v25.0";
 
-function requireToken(res: Response): string | null {
-  const token = process.env.META_ACCESS_TOKEN;
+async function requireToken(res: Response): Promise<string | null> {
+  const token = await getMetaToken();
   if (!token) {
     res.status(503).json({
-      error: "META_ACCESS_TOKEN non configurato in .env — l'integrazione Facebook non è ancora attiva.",
+      error: "Token Facebook non configurato. Vai in Impostazioni per aggiungerlo.",
     });
     return null;
   }
@@ -70,7 +71,7 @@ async function getAdvideosMap(adAccountId: string, token: string): Promise<Map<s
  * gestito dal frontend (mostra "Integrazione non ancora configurata").
  */
 router.get("/adaccounts", async (_req: Request, res: Response): Promise<void> => {
-  const token = requireToken(res);
+  const token = await requireToken(res);
   if (!token) return;
 
   try {
@@ -109,7 +110,7 @@ router.get("/adaccounts", async (_req: Request, res: Response): Promise<void> =>
  * - leads = somma azioni di tipo "lead" (form contatto FB) nel periodo
  */
 router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Response): Promise<void> => {
-  const token = requireToken(res);
+  const token = await requireToken(res);
   if (!token) return;
 
   const { adAccountId } = req.params;
@@ -247,7 +248,7 @@ function parseDateRange(req: Request, res: Response): { since: string; until: st
  * Ad set di una campagna con insights nel periodo.
  */
 router.get("/campaigns/:campaignId/adsets", async (req: Request, res: Response): Promise<void> => {
-  const token = requireToken(res);
+  const token = await requireToken(res);
   if (!token) return;
 
   const { campaignId } = req.params;
@@ -298,7 +299,7 @@ router.get("/campaigns/:campaignId/adsets", async (req: Request, res: Response):
  * Ads (annunci) di un ad set con insights nel periodo.
  */
 router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<void> => {
-  const token = requireToken(res);
+  const token = await requireToken(res);
   if (!token) return;
 
   const { adsetId } = req.params;
@@ -397,7 +398,7 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
  * Usato dal frontend per riprodurre il video nell'anteprima ad.
  */
 router.get("/videos/:videoId/source", async (req: Request, res: Response): Promise<void> => {
-  const token = requireToken(res);
+  const token = await requireToken(res);
   if (!token) return;
   const { videoId } = req.params;
   if (!/^\d+$/.test(videoId)) {
@@ -500,7 +501,7 @@ router.post("/campaign-link/:fbCampaignId/link-by-fb-video", async (req: Request
 
     if (!video) {
       // STEP 1: serve scaricare MP4 per fare deduplica robusta o import
-      const token = process.env.META_ACCESS_TOKEN;
+      const token = await getMetaToken();
       const adAccountId = link.client.metaAdAccountId;
       if (!token || !adAccountId) {
         res.status(503).json({ error: "Configurazione Facebook mancante (token o ad account)" });

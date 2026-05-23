@@ -262,6 +262,12 @@
             <div class="nav-link"        id="nav-attori"   onclick="showPage('page-attori')">Attori</div>
             <div class="nav-link"        id="nav-usp"      onclick="showPage('page-usp')">USP</div>
             <div class="nav-link"        id="nav-clienti"  onclick="showPage('page-clienti')">Clienti<span id="nav-clienti-dot" class="nav-dot hidden"></span></div>
+            <div class="nav-link"        id="nav-settings" onclick="openSettingsModal()" title="Impostazioni" style="padding-left:0.5rem; padding-right:0.5rem;">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+            </div>
         </nav>
     </div>
 </header>
@@ -1093,6 +1099,46 @@
         <div class="px-6 py-4 border-t border-gray-200 flex items-center justify-between">
             <p id="meta-selector-count" class="text-xs text-gray-500"></p>
             <button type="button" onclick="closeModal('modal-meta-selector-overlay')"
+                class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Chiudi</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Impostazioni                                          -->
+<!-- ============================================================ -->
+<div id="modal-settings-overlay" class="modal-overlay" onclick="if(event.target===this)closeModal('modal-settings-overlay')">
+    <div class="modal-box w-full max-w-lg mx-4" onclick="event.stopPropagation()">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Impostazioni</h2>
+        </div>
+        <div class="p-6 space-y-5">
+
+            <!-- Sezione Token Facebook -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <label class="text-sm font-medium text-gray-700">Token Facebook (Meta Access Token)</label>
+                    <span id="settings-token-status" class="text-xs"></span>
+                </div>
+                <textarea id="settings-token-input" rows="4"
+                    placeholder="Incolla qui un nuovo User Access Token (con permessi ads_read + business_management)"
+                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                <p class="text-xs text-gray-500 mt-1">
+                    Generalo dal <a class="text-blue-600 hover:underline" target="_blank" rel="noopener" href="https://developers.facebook.com/tools/explorer">Graph API Explorer</a>. Il token verrà validato chiamando Facebook prima del salvataggio.
+                </p>
+                <div id="settings-token-error" class="error-banner mt-2"></div>
+                <div class="flex gap-2 justify-end mt-3">
+                    <button onclick="resetMetaToken()" id="btn-settings-reset"
+                        class="px-3 py-1.5 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50">Reset (usa .env)</button>
+                    <button onclick="saveMetaToken()" id="btn-settings-save"
+                        class="px-4 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">Salva e valida</button>
+                </div>
+            </div>
+
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 flex justify-end">
+            <button onclick="closeModal('modal-settings-overlay')"
                 class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Chiudi</button>
         </div>
     </div>
@@ -3111,6 +3157,74 @@ async function loadClienti() {
     }
 }
 
+// ---- SETTINGS (modal impostazioni con token Facebook) ----
+async function openSettingsModal() {
+    openModal('modal-settings-overlay');
+    document.getElementById('settings-token-input').value = '';
+    clearError('settings-token-error');
+    const statusEl = document.getElementById('settings-token-status');
+    statusEl.textContent = 'Caricamento…';
+    statusEl.className = 'text-xs text-gray-400';
+    try {
+        const resp = await fetch(API_BASE + '/settings/meta-token');
+        if (!resp.ok) throw new Error('Errore ' + resp.status);
+        const data = await resp.json();
+        if (data.configured) {
+            const sourceLabel = data.source === 'db' ? 'salvato in DB' : 'da .env';
+            statusEl.innerHTML = `<span class="text-green-700">✓ Configurato (…${escHtml(data.last4)}) · ${sourceLabel}</span>`;
+        } else {
+            statusEl.innerHTML = `<span class="text-red-600">⊘ Non configurato</span>`;
+        }
+    } catch(e) {
+        statusEl.innerHTML = `<span class="text-red-600">Errore: ${escHtml(e.message)}</span>`;
+    }
+}
+
+async function saveMetaToken() {
+    const token = document.getElementById('settings-token-input').value.trim();
+    const errEl = document.getElementById('settings-token-error');
+    if (!token) {
+        showError('settings-token-error', 'Incolla un token prima di salvare.');
+        return;
+    }
+    clearError('settings-token-error');
+    const btn = document.getElementById('btn-settings-save');
+    btn.disabled = true; btn.textContent = 'Validazione…';
+    try {
+        const resp = await fetch(API_BASE + '/settings/meta-token', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token }),
+        });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            throw new Error(err.error || 'Errore ' + resp.status);
+        }
+        const data = await resp.json();
+        const statusEl = document.getElementById('settings-token-status');
+        const greeting = data.validatedAs?.name ? ` come ${escHtml(data.validatedAs.name)}` : '';
+        statusEl.innerHTML = `<span class="text-green-700">✓ Validato e salvato${greeting} (…${escHtml(data.last4)})</span>`;
+        document.getElementById('settings-token-input').value = '';
+        // Invalida cache /clienti per pallini globali (il nuovo token potrebbe cambiare i risultati)
+    } catch(e) {
+        showError('settings-token-error', e.message);
+    } finally {
+        btn.disabled = false; btn.textContent = 'Salva e valida';
+    }
+}
+
+async function resetMetaToken() {
+    if (!confirm('Rimuovere il token salvato e tornare ad usare quello in .env? (se non c\'è nessun .env, l\'integrazione FB smetterà di funzionare)')) return;
+    try {
+        const resp = await fetch(API_BASE + '/settings/meta-token', { method: 'DELETE' });
+        if (!resp.ok) throw new Error('Errore ' + resp.status);
+        // Riapri il modal per aggiornare lo status
+        await openSettingsModal();
+    } catch(e) {
+        alert('Errore: ' + e.message);
+    }
+}
+
 // Pallino rosso sul nav "Clienti" se almeno un cliente ha ad pending
 function updateClientiNavDot() {
     const dot = document.getElementById('nav-clienti-dot');
@@ -3415,14 +3529,14 @@ async function metaBackTo(level) {
     await reloadCurrentMetaLevel();
 }
 
-async function drillToAdsets(campaignId, campaignName) {
-    // Memorizza anche lo stato libreria della campagna parent (serve a livello ads
-    // per mostrare "Scegli come principale" oppure "Principale" sull'ad scelto).
+async function drillToAdsets(campaignId, campaignNameOpt) {
+    // IMPORTANTE: ricaviamo nome e stato dalla cache `metaData.items` invece che dal
+    // parametro, perché nomi con apostrofi/doppi apici rompono l'inline onclick HTML.
     const camp = (metaData.items || []).find(c => c.id === campaignId) || {};
     metaLevel = 'adsets';
     metaContext = {
         campaignId,
-        campaignName,
+        campaignName: camp.name || campaignNameOpt || '',
         campaignLibraryStatus: camp.libraryStatus || 'pending',
         campaignPrincipalFbAdId: camp.principalFbAdId || null,
         campaignLibraryVideoName: camp.libraryVideoName || null,
@@ -3432,10 +3546,12 @@ async function drillToAdsets(campaignId, campaignName) {
     await reloadCurrentMetaLevel();
 }
 
-async function drillToAds(adsetId, adsetName) {
+async function drillToAds(adsetId, adsetNameOpt) {
+    // Idem drillToAdsets: nome via cache per evitare problemi di escape con apostrofi
+    const aset = (metaData.items || []).find(a => a.id === adsetId) || {};
     metaLevel = 'ads';
     metaContext.adsetId = adsetId;
-    metaContext.adsetName = adsetName;
+    metaContext.adsetName = aset.name || adsetNameOpt || '';
     await reloadCurrentMetaLevel();
 }
 
@@ -3484,10 +3600,12 @@ function renderCurrentMetaLevel() {
         let onClick = '';
         let nameClass = 'font-medium text-gray-900';
         if (metaLevel === 'campaigns') {
-            onClick = `onclick="drillToAdsets('${escHtml(item.id)}', '${escHtml(item.name).replace(/'/g,'&#39;')}')"`;
+            // Passiamo solo l'ID: il nome viene letto da metaData.items lato JS
+            // (i nomi con apostrofi rompevano la stringa inline anche con escape HTML)
+            onClick = `onclick="drillToAdsets('${escHtml(item.id)}')"`;
             nameClass += ' cursor-pointer hover:text-blue-700';
         } else if (metaLevel === 'adsets') {
-            onClick = `onclick="drillToAds('${escHtml(item.id)}', '${escHtml(item.name).replace(/'/g,'&#39;')}')"`;
+            onClick = `onclick="drillToAds('${escHtml(item.id)}')"`;
             nameClass += ' cursor-pointer hover:text-blue-700';
         }
 
@@ -3500,11 +3618,10 @@ function renderCurrentMetaLevel() {
             const btnDisabled = 'px-2 py-0.5 text-[11px] font-medium rounded border transition cursor-not-allowed opacity-60';
             const cid = escHtml(item.id);
             if (item.libraryStatus === 'pending') {
-                // Sincronizza ATTIVO: drilla dentro la campagna per scegliere il video principale.
-                // Ignora ATTIVO: passa direttamente a status=ignored.
-                const safeName = escHtml(item.name).replace(/'/g, '&#39;');
+                // Sincronizza: drilla dentro la campagna. Solo ID inline, nome via metaData
+                // (per evitare problemi con apostrofi/quote nei nomi campagna).
                 libraryActions = `
-                    <button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); drillToAdsets('${cid}','${safeName}')">Sincronizza</button>
+                    <button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); drillToAdsets('${cid}')">Sincronizza</button>
                     <button class="${btnActive} text-gray-700 border-gray-300 bg-white hover:bg-gray-100 ml-1" onclick="event.stopPropagation(); setCampaignDecision('${cid}','ignored')">Ignora</button>`;
             } else if (item.libraryStatus === 'linked') {
                 const vname = item.libraryVideoName ? escHtml(item.libraryVideoName) : 'libreria';

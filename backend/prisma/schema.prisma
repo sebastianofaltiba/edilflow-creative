@@ -140,6 +140,14 @@ model VideoClient {
   @@id([videoId, clientId])
 }
 
+/// Settings dell'app (chiave/valore). Usato per gestire il META_ACCESS_TOKEN
+/// dal frontend senza dover toccare .env.
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
 model KPI {
   id              String   @id @default(uuid())
   video           Video?   @relation(fields: [videoId], references: [id])

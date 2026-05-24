@@ -3974,21 +3974,67 @@ async function loadClienteSuggestions() {
         listEl.innerHTML = items.map((v, i) => {
             const cplLabel = v.neverUsed ? '<span class="text-[10px] px-1.5 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded">Mai usato</span>' :
                              (v.cpl != null ? `<span class="text-[11px] font-medium text-gray-700">${v.cpl.toFixed(2).replace('.', ',')} €/lead</span>` : '<span class="text-[10px] text-gray-400">— CPL</span>');
-            const usp = v.usp ? `<span class="text-[10px] text-gray-500"> · USP: ${escHtml(v.usp)}</span>` : '';
-            const actors = v.actors && v.actors.length ? `<span class="text-[10px] text-gray-500"> · ${escHtml(v.actors.slice(0,2).join(', '))}</span>` : '';
+            const usp = v.usp ? `<span class="text-[10px] text-gray-500"><span class="font-semibold text-gray-700">USP:</span> ${escHtml(v.usp)}</span>` : '';
+            const actors = v.actors && v.actors.length
+                ? `<span class="text-[10px] text-gray-500"> · <span class="font-semibold text-gray-700">Attori:</span> ${escHtml(v.actors.slice(0,3).join(', '))}</span>`
+                : '';
+            const leadsLifetime = (v.leads != null && v.leads > 0)
+                ? `<span class="text-[10px] text-gray-500"> · <span class="font-semibold text-gray-700">Lead generati:</span> ${kpiFmtNum(v.leads)}</span>`
+                : '';
             return `
-                <div class="flex items-center gap-2 p-2 rounded border border-gray-200 hover:bg-gray-50 cursor-pointer" onclick="openVideoById('${escHtml(v.id)}')">
+                <div class="relative flex items-center gap-2 p-2 rounded border border-gray-200 hover:bg-gray-50 cursor-pointer overflow-hidden"
+                     onclick="openVideoById('${escHtml(v.id)}')"
+                     onmouseenter="startSuggestionPreview('${escHtml(v.id)}', this)"
+                     onmouseleave="stopSuggestionPreview(this)">
                     <span class="text-xs text-gray-400 w-4 text-right">${i+1}.</span>
                     <div class="flex-1 min-w-0">
                         <p class="text-xs font-medium text-gray-900 truncate">${escHtml(v.name)}</p>
-                        <p class="truncate">${usp}${actors}</p>
+                        <p class="truncate">${usp}${actors}${leadsLifetime}</p>
                     </div>
                     ${cplLabel}
+                    <!-- Anteprima video al hover (popup absolute) -->
+                    <div class="suggestion-preview hidden absolute top-1 right-1 w-32 h-20 rounded shadow-lg bg-black overflow-hidden pointer-events-none">
+                        <video preload="none" muted playsinline class="w-full h-full object-cover"></video>
+                    </div>
                 </div>`;
         }).join('');
     } catch(e) {
         listEl.innerHTML = `<p class="text-xs text-red-600">Errore: ${escHtml(e.message)}</p>`;
     }
+}
+
+// Hover preview sulle card video suggeriti: lazy-load del presigned URL,
+// mostra mini-video in alto a destra e parte autoplay (muted).
+async function startSuggestionPreview(videoId, rowEl) {
+    const previewBox = rowEl.querySelector('.suggestion-preview');
+    if (!previewBox) return;
+    const videoEl = previewBox.querySelector('video');
+    if (!videoEl) return;
+    previewBox.classList.remove('hidden');
+    // Risorsa: usa la cache se gia' presente, altrimenti chiedi al backend
+    try {
+        let url = videoUrlCache[videoId];
+        if (!url) {
+            const r = await fetch(`${API_BASE}/videos/${encodeURIComponent(videoId)}/url`);
+            if (!r.ok) return;
+            const data = await r.json();
+            url = data.url;
+            videoUrlCache[videoId] = url;
+        }
+        // Se nel frattempo l'utente ha tolto il mouse, non far partire
+        if (previewBox.classList.contains('hidden')) return;
+        if (!videoEl.src) videoEl.src = url;
+        videoEl.currentTime = 0;
+        videoEl.play().catch(() => {/* autoplay muted dovrebbe essere ok */});
+    } catch (_) {}
+}
+
+function stopSuggestionPreview(rowEl) {
+    const previewBox = rowEl.querySelector('.suggestion-preview');
+    if (!previewBox) return;
+    const videoEl = previewBox.querySelector('video');
+    previewBox.classList.add('hidden');
+    if (videoEl) { try { videoEl.pause(); } catch(_){} }
 }
 
 // Apri video per id (helper riusato dalle suggestions)

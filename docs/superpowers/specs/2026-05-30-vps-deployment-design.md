@@ -10,11 +10,11 @@ Deployare l'intera applicazione EdilFlow Creative su un VPS Hostinger, accessibi
 
 ### VPS
 - **Provider**: Hostinger
-- **Piano**: KVM 4 (~16 EUR/mese)
-- **Specs**: 4 vCPU, 8GB RAM, 100GB SSD
-- **OS**: Ubuntu 22.04 LTS
+- **Piano**: KVM 2 (~$8.99/mese)
+- **Specs**: 2 vCPU, 8GB RAM, 100GB NVMe SSD
+- **OS**: Ubuntu 24.04 LTS
 - **Protocollo**: HTTP (no HTTPS per ora)
-- **Accesso**: IP diretto, nessun dominio
+- **Accesso**: IP diretto (`69.62.116.31`), nessun dominio
 
 ### Container Docker Compose
 
@@ -101,7 +101,7 @@ Browser utente
 
 ## Cosa serve dall'utente
 
-1. Acquistare VPS Hostinger KVM 4 con Ubuntu 22.04
+1. ~~Acquistare VPS Hostinger KVM 2 con Ubuntu 24.04~~ FATTO
 2. Fornire IP pubblico + password root a Claude in chat
 3. Scegliere username/password per Dozzle (log viewer)
 

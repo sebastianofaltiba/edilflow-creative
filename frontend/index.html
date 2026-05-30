@@ -22,6 +22,15 @@
         }
         .modal-overlay.active { display: flex; }
 
+        .kpi-preset-btn.active, .camp-preset-btn.active {
+            background: #1d4ed8;
+            border-color: #1d4ed8;
+            color: #fff;
+        }
+        .kpi-preset-btn.active:hover, .camp-preset-btn.active:hover {
+            background: #1e40af;
+        }
+
         #upload-modal-box {
             transition: max-width 0.2s ease;
         }
@@ -312,13 +321,18 @@
                 <input type="date" id="kpi-until" onchange="onKpiDateChange()"
                     class="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
-            <button onclick="setKpiPreset('today')"           class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi</button>
-            <button onclick="setKpiPreset('yesterday')"       class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Ieri</button>
-            <button onclick="setKpiPreset('today_yesterday')" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi e ieri</button>
-            <button onclick="setKpiPreset(7)"                 class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">7g</button>
-            <button onclick="setKpiPreset(30)"                class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
-            <button onclick="setKpiPreset(90)"                class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
+            <button onclick="setKpiPreset('yesterday')"       data-kpi-preset="yesterday"       class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Ieri</button>
+            <button onclick="setKpiPreset('today_yesterday')" data-kpi-preset="today_yesterday" class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi e ieri</button>
+            <button onclick="setKpiPreset('today')"           data-kpi-preset="today"           class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi</button>
+            <button onclick="setKpiPreset(7)"                 data-kpi-preset="7"               class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">7g</button>
+            <button onclick="setKpiPreset(30)"                data-kpi-preset="30"              class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
+            <button onclick="setKpiPreset(90)"                data-kpi-preset="90"              class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
             <span id="kpi-loading" class="ml-2 text-xs text-gray-400 hidden">Caricamento KPI…</span>
+        </div>
+
+        <div class="mb-4">
+            <input type="text" id="search-libreria" placeholder="Cerca per nome…" oninput="renderLibreria()"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
         </div>
 
         <div id="libreria-filters" class="flex flex-wrap items-center gap-3 mb-6" style="display:none;">
@@ -373,6 +387,11 @@
                 </button>
             </div>
         </div>
+        <div class="mb-4">
+            <input type="text" id="search-attori" placeholder="Cerca per nome…" oninput="renderAttori()"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+
         <div id="attori-filters" class="flex flex-wrap items-center gap-3 mb-6" style="display:none;">
             <span class="text-xs font-medium text-gray-500 uppercase">Filtri:</span>
             <select id="filter-attori-gender" onchange="onAttoriFilterChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -419,6 +438,11 @@
                 </button>
             </div>
         </div>
+        <div class="mb-4">
+            <input type="text" id="search-usp" placeholder="Cerca per nome…" oninput="renderUsp()"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+
         <div id="usp-container">
             <p class="text-gray-400 text-sm text-center py-12">Caricamento...</p>
         </div>
@@ -466,12 +490,12 @@
                 <input type="date" id="kpi-until-clienti" onchange="onKpiDateChangeClienti()"
                     class="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
-            <button onclick="setKpiPreset('today')"           class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi</button>
-            <button onclick="setKpiPreset('yesterday')"       class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Ieri</button>
-            <button onclick="setKpiPreset('today_yesterday')" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi e ieri</button>
-            <button onclick="setKpiPreset(7)"                 class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">7g</button>
-            <button onclick="setKpiPreset(30)"                class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
-            <button onclick="setKpiPreset(90)"                class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
+            <button onclick="setKpiPreset('yesterday')"       data-kpi-preset="yesterday"       class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Ieri</button>
+            <button onclick="setKpiPreset('today_yesterday')" data-kpi-preset="today_yesterday" class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi e ieri</button>
+            <button onclick="setKpiPreset('today')"           data-kpi-preset="today"           class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi</button>
+            <button onclick="setKpiPreset(7)"                 data-kpi-preset="7"               class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">7g</button>
+            <button onclick="setKpiPreset(30)"                data-kpi-preset="30"              class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
+            <button onclick="setKpiPreset(90)"                data-kpi-preset="90"              class="kpi-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
             <span class="text-xs font-medium text-gray-500 uppercase ml-2">Ordina per:</span>
             <select id="sort-clienti" onchange="onClientiSortChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <option value="default">Predefinito (nome)</option>
@@ -483,6 +507,11 @@
                 <option value="clicks_desc">Click ↓</option>
                 <option value="ctr_desc">CTR ↓</option>
             </select>
+        </div>
+
+        <div class="mb-4">
+            <input type="text" id="search-clienti" placeholder="Cerca per nome…" oninput="renderClienti()"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
         </div>
 
         <div id="clienti-container">
@@ -1181,12 +1210,12 @@
                         <input type="date" id="campaigns-until" onchange="reloadCurrentMetaLevel()"
                             class="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
-                    <button onclick="setCampaignsPreset('today')"     class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi</button>
-                    <button onclick="setCampaignsPreset('yesterday')" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Ieri</button>
-                    <button onclick="setCampaignsPreset('today_yesterday')" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi e ieri</button>
-                    <button onclick="setCampaignsPreset(7)"  class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">7g</button>
-                    <button onclick="setCampaignsPreset(30)" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
-                    <button onclick="setCampaignsPreset(90)" class="px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
+                    <button onclick="setCampaignsPreset('yesterday')"       data-camp-preset="yesterday"       class="camp-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Ieri</button>
+                    <button onclick="setCampaignsPreset('today_yesterday')" data-camp-preset="today_yesterday" class="camp-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi e ieri</button>
+                    <button onclick="setCampaignsPreset('today')"           data-camp-preset="today"           class="camp-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Oggi</button>
+                    <button onclick="setCampaignsPreset(7)"                 data-camp-preset="7"               class="camp-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">7g</button>
+                    <button onclick="setCampaignsPreset(30)"                data-camp-preset="30"              class="camp-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
+                    <button onclick="setCampaignsPreset(90)"                data-camp-preset="90"              class="camp-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
                     <label class="flex items-center gap-1.5 ml-2 text-sm text-gray-700 cursor-pointer select-none">
                         <input type="checkbox" id="campaigns-only-active" onchange="renderCurrentMetaLevel()" class="rounded">
                         Solo attive
@@ -1365,8 +1394,75 @@
 
 
 <!-- ============================================================ -->
+<!-- MODAL: Scelta strategia "Scegli come principale"            -->
+<!-- ============================================================ -->
+<div id="modal-principal-choice-overlay" class="modal-overlay">
+    <div class="modal-box w-full max-w-md mx-4">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Scegli come principale</h2>
+            <p class="text-sm text-gray-500 mt-1">Come vuoi gestire il video di questo ad?</p>
+        </div>
+        <div class="p-6 space-y-3">
+            <button onclick="choicePrincipalAnalyze()" class="w-full flex items-start gap-3 px-4 py-3 border border-gray-300 rounded-lg hover:border-blue-400 hover:bg-blue-50 text-left transition">
+                <span class="text-xl">🔬</span>
+                <div class="flex-1 min-w-0">
+                    <div class="font-medium text-gray-900 text-sm">Analizza e importa da Facebook</div>
+                    <div class="text-xs text-gray-500 mt-0.5">Scarica il video da FB, controlla se è già in libreria (deduplica), altrimenti importa e lancia l'analisi Gemini.</div>
+                </div>
+            </button>
+            <button onclick="choicePrincipalAssociate()" class="w-full flex items-start gap-3 px-4 py-3 border border-gray-300 rounded-lg hover:border-blue-400 hover:bg-blue-50 text-left transition">
+                <span class="text-xl">🔗</span>
+                <div class="flex-1 min-w-0">
+                    <div class="font-medium text-gray-900 text-sm">Associa a video esistente</div>
+                    <div class="text-xs text-gray-500 mt-0.5">Cerca tu nella libreria EdilFlow il video da collegare a questa campagna.</div>
+                </div>
+            </button>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 flex justify-end">
+            <button onclick="closeModal('modal-principal-choice-overlay')" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
+<!-- MODAL: Selezione video di libreria da associare              -->
+<!-- ============================================================ -->
+<div id="modal-associate-video-overlay" class="modal-overlay">
+    <div class="modal-box w-full max-w-2xl mx-4">
+        <div class="p-6 border-b border-gray-200">
+            <h2 class="text-lg font-semibold text-gray-900">Associa a video esistente</h2>
+            <p class="text-sm text-gray-500 mt-1">Seleziona il video di libreria da collegare a questa campagna.</p>
+        </div>
+        <div class="px-6 pt-4">
+            <div class="relative">
+                <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/>
+                </svg>
+                <input type="text" id="associate-video-search" placeholder="Cerca per nome video, USP, attore…" oninput="filterAssociateVideos()"
+                    class="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+        </div>
+        <div class="px-6 py-4">
+            <div id="associate-video-list" class="divide-y divide-gray-100 max-h-96 overflow-y-auto -mx-2">
+                <p class="text-gray-400 text-sm text-center py-8">Caricamento libreria…</p>
+            </div>
+        </div>
+        <div class="px-6 py-4 border-t border-gray-200 flex justify-end">
+            <button onclick="closeModal('modal-associate-video-overlay')" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ============================================================ -->
 <!-- OVERLAY: Foto ingrandita                                     -->
 <!-- ============================================================ -->
+<!-- Popup flottante anteprima video suggeriti -->
+<div id="suggestion-video-popup" style="display:none; position:fixed; z-index:9999; pointer-events:none; border-radius:12px; overflow:hidden; box-shadow:0 8px 32px rgba(0,0,0,0.4); background:#000; width:180px; height:320px;">
+    <video id="suggestion-video-popup-player" playsinline preload="none" style="width:100%;height:100%;object-fit:cover;"></video>
+</div>
+
 <div id="photo-expand-overlay" class="photo-expand-overlay" onclick="closePhotoExpand()">
     <img id="photo-expand-img" src="" alt="">
 </div>
@@ -1376,7 +1472,9 @@
 <!-- SCRIPT                                                       -->
 <!-- ============================================================ -->
 <script>
-const API_BASE = 'http://localhost:3001/api';
+const API_BASE = window.location.hostname === 'localhost'
+  ? 'http://localhost:3001/api'
+  : '/api';
 const seasonLabels = { winter: 'Inverno', spring: 'Primavera', summer: 'Estate', fall: 'Autunno' };
 
 // -------- Dati caricati (riferiti per indice per evitare problemi con apostrofi) --------
@@ -1913,7 +2011,9 @@ function renderLibreria() {
     }
 
     // Applica filtri
+    const searchLibreria = (document.getElementById('search-libreria')?.value || '').toLowerCase().trim();
     let videos = loadedVideos;
+    if (searchLibreria) videos = videos.filter(v => (v.name || '').toLowerCase().includes(searchLibreria));
     if (filterUspValue)   videos = videos.filter(v => v.usp === filterUspValue);
     if (filterActorValue) videos = videos.filter(v => (v.actors||[]).some(a => a.id === filterActorValue));
 
@@ -2362,7 +2462,9 @@ function renderAttori() {
         (filterAttoriGender || filterAttoriRegion) ? 'inline' : 'none';
 
     // Applica filtri
+    const searchAttori = (document.getElementById('search-attori')?.value || '').toLowerCase().trim();
     let filteredActors = loadedActors;
+    if (searchAttori)       filteredActors = filteredActors.filter(a => (a.name || '').toLowerCase().includes(searchAttori));
     if (filterAttoriGender) filteredActors = filteredActors.filter(a => a.gender === filterAttoriGender);
     if (filterAttoriRegion) filteredActors = filteredActors.filter(a => a.region === filterAttoriRegion);
 
@@ -2570,34 +2672,45 @@ function renderUsp() {
         return;
     }
 
+    const searchUsp = (document.getElementById('search-usp')?.value || '').toLowerCase().trim();
+    const filteredUsps = searchUsp ? loadedUsps.filter(u => (u.label || '').toLowerCase().includes(searchUsp)) : loadedUsps;
+
     const mode = viewModes.usp;
     const trashSvg = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>`;
 
     if (mode === 'grid') {
-        cont.innerHTML = '<div class="grid grid-cols-3 gap-6">' + loadedUsps.map((u, idx) => `
+        cont.innerHTML = '<div class="grid grid-cols-3 gap-6">' + filteredUsps.map((u) => {
+            const origIdx = loadedUsps.indexOf(u);
+            return `
             <div class="bg-white rounded-lg border border-gray-200 p-5 hover:shadow-md transition cursor-pointer relative group"
-                 onclick="openEditUsp(${idx})">
-                <button onclick="event.stopPropagation(); deleteUsp(${idx})"
+                 onclick="openEditUsp(${origIdx})">
+                <button onclick="event.stopPropagation(); deleteUsp(${origIdx})"
                     class="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 border border-gray-200 text-gray-500 hover:text-red-600 hover:border-red-200 opacity-0 group-hover:opacity-100 transition flex items-center justify-center shadow-sm"
                     title="Elimina USP">${trashSvg}</button>
                 <p class="font-semibold text-gray-900 text-sm truncate mb-2 pr-8">${escHtml(u.label)}</p>
                 <p class="text-xs text-gray-500 mb-3" style="display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;">${escHtml(u.description)}</p>
                 <p class="text-xs text-gray-500"><span class="font-medium text-gray-600">Video:</span> ${u.videoCount || 0}</p>
-            </div>`).join('') + '</div>';
+            </div>`;
+        }).join('') + '</div>';
     } else {
-        cont.innerHTML = loadedUsps.map((u, idx) => `
-            <div class="video-list-row" onclick="openEditUsp(${idx})">
+        cont.innerHTML = filteredUsps.map((u) => {
+            const origIdx = loadedUsps.indexOf(u);
+            return `
+            <div class="video-list-row" onclick="openEditUsp(${origIdx})">
                 <div class="flex-1 min-w-0">
                     <p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(u.label)}</p>
                     <p class="text-xs text-gray-500 truncate">${escHtml(u.description)} · ${u.videoCount||0} video</p>
                 </div>
-                <button onclick="event.stopPropagation(); deleteUsp(${idx})"
+                <button onclick="event.stopPropagation(); deleteUsp(${origIdx})"
                     class="ml-2 text-gray-400 hover:text-red-600 p-2 flex-shrink-0"
                     title="Elimina USP">${trashSvg}</button>
-            </div>`).join('');
+            </div>`;
+        }).join('');
     }
 
-    countEl.textContent = `${loadedUsps.length} USP nel catalogo`;
+    countEl.textContent = filteredUsps.length < loadedUsps.length
+        ? `${filteredUsps.length} di ${loadedUsps.length} USP`
+        : `${loadedUsps.length} USP nel catalogo`;
 }
 
 function clearUspForm(prefix) {
@@ -3422,8 +3535,12 @@ function renderClienti() {
         return;
     }
 
+    // Applica ricerca per nome
+    const searchClienti = (document.getElementById('search-clienti')?.value || '').toLowerCase().trim();
+    const filteredClienti = searchClienti ? clientiList.filter(c => (c.nome || '').toLowerCase().includes(searchClienti)) : clientiList;
+
     // Applica ordinamento KPI
-    const sorted = sortClientiByKpi(clientiList, clientiSortMode);
+    const sorted = sortClientiByKpi(filteredClienti, clientiSortMode);
 
     const mode = viewModes.clienti;
     const trashSvg = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>`;
@@ -3535,8 +3652,7 @@ function renderClientiMap() {
             color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.10, weight: 1.5,
         }).addTo(_clientiLeafletMap);
         const marker = L.marker([lat, lon]).addTo(_clientiLeafletMap);
-        marker.bindTooltip(buildClienteMapTooltip(c), { direction: 'top', offset: [0, -10], className: 'leaflet-tooltip-cliente' });
-        marker.bindPopup(buildClienteMapTooltip(c));
+        marker.bindTooltip(buildClienteMapTooltip(c), { direction: 'top', offset: [0, -10], className: 'leaflet-tooltip-cliente', sticky: false });
         marker.on('click', () => openClienteDetail(c.id));
         _clientiLayers.push(circle, marker);
         bounds.push([lat, lon]);
@@ -3548,17 +3664,18 @@ function renderClientiMap() {
 
 function buildClienteMapTooltip(c) {
     const k = clientiKpisMap[c.id];
-    const kpiHtml = k ? `
-        <div style="margin-top:6px; padding-top:6px; border-top:1px solid #eee; font-size:11px; line-height:1.4;">
-            <div><b>${kpiFmtMoney(k.spend)}</b> spesi · <b>${kpiFmtNum(k.leads)} lead</b> · ${kpiFmtCpl(k.cpl)}/lead</div>
-            <div style="color:#666;">${kpiFmtNum(k.clicks)} click · ${kpiFmtPct(k.ctr)} CTR · ${k.videoCount || 0} video</div>
-        </div>
-    ` : '<div style="margin-top:6px; font-size:11px; color:#888;">Nessuna campagna attiva nel periodo</div>';
+    // Video creative: i primi 3 per spend (già ordinati dal backend)
+    const videos = k?.videos || [];
+    const videosHtml = videos.length
+        ? `<div style="margin-top:5px; padding-top:5px; border-top:1px solid #eee; font-size:11px; color:#444;">
+               ${videos.slice(0, 3).map(v => `<div>🎬 ${escHtml(v.name)}</div>`).join('')}
+           </div>`
+        : '';
     return `
-        <div style="min-width:200px;">
+        <div style="min-width:180px; max-width:240px;">
             <div style="font-weight:600; font-size:13px;">${escHtml(c.nome)}</div>
-            <div style="font-size:11px; color:#666; margin-top:2px;">Raggio: ${c.raggioKm || 30} km</div>
-            ${kpiHtml}
+            <div style="font-size:11px; color:#666; margin-top:1px;">Raggio: ${c.raggioKm || 30} km</div>
+            ${videosHtml}
         </div>`;
 }
 
@@ -3985,17 +4102,13 @@ async function loadClienteSuggestions() {
                 <div class="relative flex items-center gap-2 p-2 rounded border border-gray-200 hover:bg-gray-50 cursor-pointer overflow-hidden"
                      onclick="openVideoById('${escHtml(v.id)}')"
                      onmouseenter="startSuggestionPreview('${escHtml(v.id)}', this)"
-                     onmouseleave="stopSuggestionPreview(this)">
+                     onmouseleave="stopSuggestionPreview()">
                     <span class="text-xs text-gray-400 w-4 text-right">${i+1}.</span>
                     <div class="flex-1 min-w-0">
                         <p class="text-xs font-medium text-gray-900 truncate">${escHtml(v.name)}</p>
                         <p class="truncate">${usp}${actors}${leadsLifetime}</p>
                     </div>
                     ${cplLabel}
-                    <!-- Anteprima video al hover (popup absolute) -->
-                    <div class="suggestion-preview hidden absolute top-1 right-1 w-32 h-20 rounded shadow-lg bg-black overflow-hidden pointer-events-none">
-                        <video preload="none" muted playsinline class="w-full h-full object-cover"></video>
-                    </div>
                 </div>`;
         }).join('');
     } catch(e) {
@@ -4003,38 +4116,49 @@ async function loadClienteSuggestions() {
     }
 }
 
-// Hover preview sulle card video suggeriti: lazy-load del presigned URL,
-// mostra mini-video in alto a destra e parte autoplay (muted).
-async function startSuggestionPreview(videoId, rowEl) {
-    const previewBox = rowEl.querySelector('.suggestion-preview');
-    if (!previewBox) return;
-    const videoEl = previewBox.querySelector('video');
-    if (!videoEl) return;
-    previewBox.classList.remove('hidden');
-    // Risorsa: usa la cache se gia' presente, altrimenti chiedi al backend
+// Hover preview sulle card video suggeriti: popup flottante con autoplay muted.
+let _suggestionPopupVideoId = null;
+
+async function startSuggestionPreview(videoId, rowEl, event) {
+    _suggestionPopupVideoId = videoId;
+    const popup = document.getElementById('suggestion-video-popup');
+    const videoEl = document.getElementById('suggestion-video-popup-player');
+    if (!popup || !videoEl) return;
+
+    // Posiziona a destra della riga
+    const rect = rowEl.getBoundingClientRect();
+    const popupW = 180, popupH = 320, gap = 10;
+    let left = rect.right + gap;
+    let top  = rect.top + (rect.height - popupH) / 2;
+    // Se esce a destra, metti a sinistra
+    if (left + popupW > window.innerWidth - 8) left = rect.left - popupW - gap;
+    top = Math.max(8, Math.min(top, window.innerHeight - popupH - 8));
+
+    popup.style.left = left + 'px';
+    popup.style.top  = top  + 'px';
+    popup.style.display = 'block';
+
     try {
         let url = videoUrlCache[videoId];
         if (!url) {
             const r = await fetch(`${API_BASE}/videos/${encodeURIComponent(videoId)}/url`);
             if (!r.ok) return;
-            const data = await r.json();
-            url = data.url;
+            url = (await r.json()).url;
             videoUrlCache[videoId] = url;
         }
-        // Se nel frattempo l'utente ha tolto il mouse, non far partire
-        if (previewBox.classList.contains('hidden')) return;
-        if (!videoEl.src) videoEl.src = url;
+        if (_suggestionPopupVideoId !== videoId) return; // mouse già altrove
+        videoEl.src = url;
         videoEl.currentTime = 0;
-        videoEl.play().catch(() => {/* autoplay muted dovrebbe essere ok */});
+        videoEl.play().catch(() => {});
     } catch (_) {}
 }
 
-function stopSuggestionPreview(rowEl) {
-    const previewBox = rowEl.querySelector('.suggestion-preview');
-    if (!previewBox) return;
-    const videoEl = previewBox.querySelector('video');
-    previewBox.classList.add('hidden');
-    if (videoEl) { try { videoEl.pause(); } catch(_){} }
+function stopSuggestionPreview() {
+    _suggestionPopupVideoId = null;
+    const popup = document.getElementById('suggestion-video-popup');
+    const videoEl = document.getElementById('suggestion-video-popup-player');
+    if (popup) popup.style.display = 'none';
+    if (videoEl) { try { videoEl.pause(); videoEl.src = ''; } catch(_){} }
 }
 
 // Apri video per id (helper riusato dalle suggestions)
@@ -4062,6 +4186,9 @@ function initCampaignsDateRange() {
 }
 
 function setCampaignsPreset(preset) {
+    document.querySelectorAll('.camp-preset-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.campPreset === String(preset));
+    });
     const today = new Date();
     let start, end;
     if (preset === 'today') {
@@ -4296,7 +4423,8 @@ function renderCurrentMetaLevel() {
             } else if (item.libraryStatus === 'linked') {
                 const vname = item.libraryVideoName ? escHtml(item.libraryVideoName) : 'libreria';
                 libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-green-50 text-green-700 border border-green-200 rounded" title="Sincronizzata a: ${vname}">✓ Sincronizzata: ${vname}</span>`;
-                libraryActions = `<button class="${btnDisabled} text-gray-700 border-gray-200 bg-gray-50" disabled title="Disponibile in Step 5" onclick="event.stopPropagation();">Scollega</button>`;
+                // Scollega: riporta la campagna a pending (libera il video, l'utente puo' ricollegare)
+                libraryActions = `<button class="${btnActive} text-gray-700 border-gray-300 bg-white hover:bg-gray-50" onclick="event.stopPropagation(); confirmScollegaCampagna('${cid}','${escHtml(vname).replace(/'/g,'&#39;')}')">Scollega</button>`;
             } else if (item.libraryStatus === 'ignored') {
                 libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 rounded">⊘ Ignorata</span>`;
                 rowOpacity = ' opacity-60';
@@ -4313,7 +4441,7 @@ function renderCurrentMetaLevel() {
             const vid = item.videoId ? escHtml(item.videoId) : '';
             if (metaContext.campaignLibraryStatus === 'pending') {
                 libraryActions = vid
-                    ? `<button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); setPrincipalAd('${escHtml(metaContext.campaignId)}','${vid}','${aid}')" title="Scegli questo ad come video principale della campagna">⊙ Scegli come principale</button>`
+                    ? `<button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); openPrincipalChoiceModal('${escHtml(metaContext.campaignId)}','${vid}','${aid}')" title="Scegli questo ad come video principale della campagna">⊙ Scegli come principale</button>`
                     : `<span class="text-xs text-gray-400" title="Questo ad non ha un video associato">—</span>`;
             } else if (metaContext.campaignLibraryStatus === 'linked') {
                 if (metaContext.campaignPrincipalFbAdId === item.id) {
@@ -4373,6 +4501,12 @@ function renderCurrentMetaLevel() {
     `;
 }
 
+// Conferma + scollega una campagna linkata (passa a pending, libera il video)
+function confirmScollegaCampagna(fbCampaignId, videoName) {
+    if (!confirm(`Scollegare questa campagna dal video "${videoName}"?\nLa campagna tornerà tra le "Nuove" da gestire.`)) return;
+    setCampaignDecision(fbCampaignId, 'pending');
+}
+
 // Cambia la decisione utente su una campagna (Ignora / Riprendi).
 // Update ottimistico + rollback in caso di errore.
 async function setCampaignDecision(fbCampaignId, newStatus) {
@@ -4404,6 +4538,94 @@ async function setCampaignDecision(fbCampaignId, newStatus) {
         item.libraryStatus = previousStatus;
         renderCurrentMetaLevel();
         alert('Errore aggiornamento campagna: ' + e.message);
+    }
+}
+
+// ---- Modal "Scegli come principale": scelta tra Analizza o Associa ----
+let _principalCtx = null; // { fbCampaignId, fbVideoId, fbAdId }
+
+function openPrincipalChoiceModal(fbCampaignId, fbVideoId, fbAdId) {
+    _principalCtx = { fbCampaignId, fbVideoId, fbAdId };
+    openModal('modal-principal-choice-overlay');
+}
+
+function choicePrincipalAnalyze() {
+    closeModal('modal-principal-choice-overlay');
+    if (!_principalCtx) return;
+    const { fbCampaignId, fbVideoId, fbAdId } = _principalCtx;
+    _principalCtx = null;
+    setPrincipalAd(fbCampaignId, fbVideoId, fbAdId);
+}
+
+async function choicePrincipalAssociate() {
+    closeModal('modal-principal-choice-overlay');
+    if (!_principalCtx) return;
+    // Carica la libreria video
+    const listEl = document.getElementById('associate-video-list');
+    listEl.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Caricamento libreria…</p>';
+    document.getElementById('associate-video-search').value = '';
+    openModal('modal-associate-video-overlay');
+    try {
+        const resp = await fetch(`${API_BASE}/videos?limit=500`);
+        const data = resp.ok ? await resp.json() : [];
+        _associateVideoCache = Array.isArray(data) ? data : (data.videos || []);
+    } catch(e) {
+        _associateVideoCache = [];
+    }
+    filterAssociateVideos();
+}
+
+let _associateVideoCache = [];
+
+function filterAssociateVideos() {
+    const q = (document.getElementById('associate-video-search').value || '').toLowerCase().trim();
+    const listEl = document.getElementById('associate-video-list');
+    const filtered = q
+        ? _associateVideoCache.filter(v =>
+            (v.name || '').toLowerCase().includes(q) ||
+            (v.usp?.label || '').toLowerCase().includes(q) ||
+            (v.actors || []).some(a => (a.actor?.name || a.name || '').toLowerCase().includes(q))
+          )
+        : _associateVideoCache;
+    if (!filtered.length) {
+        listEl.innerHTML = '<p class="text-gray-400 text-sm text-center py-8">Nessun video trovato</p>';
+        return;
+    }
+    listEl.innerHTML = filtered.slice(0, 100).map(v => {
+        const thumb = v.storageUrl
+            ? `<video src="${escHtml(v.storageUrl)}" class="w-16 h-10 object-cover rounded bg-gray-100 shrink-0" muted preload="none"></video>`
+            : `<div class="w-16 h-10 bg-gray-200 rounded shrink-0 flex items-center justify-center text-gray-400 text-xs">—</div>`;
+        const usp = v.usp?.label ? `<span class="text-xs text-blue-600">${escHtml(v.usp.label)}</span>` : '';
+        return `<div class="flex items-center gap-3 px-2 py-3 hover:bg-blue-50 cursor-pointer rounded-lg" onclick="selectAssociateVideo('${escHtml(v.id)}')">
+            ${thumb}
+            <div class="flex-1 min-w-0">
+                <div class="font-medium text-gray-900 text-sm truncate">${escHtml(v.name)}</div>
+                ${usp}
+            </div>
+        </div>`;
+    }).join('');
+}
+
+async function selectAssociateVideo(videoId) {
+    if (!_principalCtx) return;
+    const { fbCampaignId, fbVideoId, fbAdId } = _principalCtx;
+    _principalCtx = null;
+    closeModal('modal-associate-video-overlay');
+
+    try {
+        const resp = await fetch(`${API_BASE}/meta/campaign-link/${encodeURIComponent(fbCampaignId)}/link-with-video`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ videoId, principalFbAdId: fbAdId, fbVideoId }),
+        });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            alert(err.error || `Errore ${resp.status}`);
+            return;
+        }
+        applySyncSuccess(await resp.json(), 'manualConfirm');
+    } catch(e) {
+        alert('Errore associazione video: ' + e.message);
     }
 }
 
@@ -4641,6 +4863,9 @@ function initKpiDateRange() {
 }
 
 function setKpiPreset(preset, skipReload) {
+    document.querySelectorAll('.kpi-preset-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.kpiPreset === String(preset));
+    });
     const today = new Date();
     let start, end;
     if (preset === 'today') { start = today; end = today; }
@@ -4784,27 +5009,27 @@ function renderKpiMiniCards(k, opts = {}) {
     if (!k) return '';
     const subtitle = opts.subtitle || '';
     return `
-        <div class="mt-3 pt-3 border-t border-gray-100">
+        <div class="mt-2 pt-2 border-t border-gray-100">
             <div class="grid grid-cols-5 gap-1.5">
-                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
-                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">Speso</div>
-                    <div class="text-xs font-semibold text-gray-900 truncate" title="${kpiFmtMoney(k.spend)}">${kpiFmtMoney(k.spend)}</div>
-                </div>
-                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
-                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">Click</div>
-                    <div class="text-xs font-semibold text-gray-900">${kpiFmtNum(k.clicks)}</div>
-                </div>
-                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
-                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">CTR</div>
-                    <div class="text-xs font-semibold text-gray-900">${kpiFmtPct(k.ctr)}</div>
-                </div>
                 <div class="bg-green-50 border border-green-200 rounded-md px-2 py-1.5 text-center">
                     <div class="text-[10px] text-green-700 uppercase tracking-wide">Risultati</div>
-                    <div class="text-xs font-semibold text-green-800">${kpiFmtNum(k.leads)}</div>
+                    <div class="text-sm font-bold text-green-800">${kpiFmtNum(k.leads)}</div>
                 </div>
                 <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
                     <div class="text-[10px] text-gray-500 uppercase tracking-wide">CPL</div>
-                    <div class="text-xs font-semibold text-gray-900">${kpiFmtCpl(k.cpl)}</div>
+                    <div class="text-sm font-bold text-gray-900">${kpiFmtCpl(k.cpl)}</div>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
+                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">CTR</div>
+                    <div class="text-sm font-bold text-gray-900">${kpiFmtPct(k.ctr)}</div>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
+                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">Speso</div>
+                    <div class="text-sm font-bold text-gray-900">${kpiFmtMoney(k.spend)}</div>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
+                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">Click</div>
+                    <div class="text-sm font-bold text-gray-900">${kpiFmtNum(k.clicks)}</div>
                 </div>
             </div>
             ${subtitle ? `<p class="text-[10px] text-gray-400 mt-1.5">${subtitle}</p>` : ''}

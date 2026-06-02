@@ -78,7 +78,13 @@ async function getPresignedUrl(storageUrl: string): Promise<string> {
     Key: storageUrl,
   });
 
-  return getSignedUrl(s3Client, command, { expiresIn: 3600 });
+  const url = await getSignedUrl(s3Client, command, { expiresIn: 3600 });
+  // In production, rewrite internal MinIO URL to go through Nginx /storage/ proxy
+  const minioEndpoint = process.env.MINIO_ENDPOINT || "http://localhost:9000";
+  if (process.env.NODE_ENV === "production") {
+    return url.replace(minioEndpoint, "/storage");
+  }
+  return url;
 }
 
 async function uploadActorPhoto(

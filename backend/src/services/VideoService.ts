@@ -62,7 +62,7 @@ async function getVideoById(id: string) {
   const v = await prisma.video.findUnique({
     where: { id },
     include: {
-      usp: true,
+      usps: { select: { id: true, label: true }, orderBy: { label: "asc" } },
       actors: { include: { actor: true } },
     },
   });

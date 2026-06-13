@@ -616,39 +616,24 @@
                     <input type="text" id="review-title" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Titolo del video">
                 </div>
 
-                <!-- 2. USP -->
+                <!-- 2. USP (dropdown + chip) -->
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1">USP</label>
-                    <div class="flex gap-2">
-                        <select id="review-usp" class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            <option value="">Caricamento...</option>
-                        </select>
-                        <button onclick="openInlineUspForm()" class="px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-medium hover:bg-blue-100" title="Nuova USP">+</button>
-                    </div>
+                    <div id="review-usp-chips" class="flex flex-wrap gap-2 mt-1 mb-2"></div>
+                    <select id="review-usp-add" onchange="addReviewUsp()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" style="max-width:280px;">
+                        <option value="">— Aggiungi USP —</option>
+                    </select>
                     <p class="text-xs text-gray-400 mt-1" id="review-usp-confidence"></p>
                     <p class="text-xs text-gray-500 mt-1 italic" id="review-usp-reason"></p>
-
-                    <!-- Inline USP form -->
-                    <div id="inline-usp-form" style="display:none;" class="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg space-y-2">
-                        <input type="text" id="inline-usp-label" placeholder="Label (es: Risparmio energetico)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
-                        <textarea id="inline-usp-desc" placeholder="Descrizione (quando usare questa USP)..." rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></textarea>
-                        <div id="error-inline-usp" class="error-banner"></div>
-                        <div class="flex gap-2 justify-end">
-                            <button onclick="closeInlineUspForm()" class="px-3 py-1.5 text-gray-600 text-sm">Annulla</button>
-                            <button onclick="saveInlineUsp()" id="btn-save-inline-usp" class="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700">Salva USP</button>
-                        </div>
-                    </div>
                 </div>
 
-                <!-- 3. STAGIONALITÀ -->
+                <!-- 3. STAGIONALITÀ (dropdown + chip) -->
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Stagionalità</label>
-                    <div class="flex flex-wrap gap-3">
-                        <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="season-winter" class="rounded"> ❄️ Inverno</label>
-                        <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="season-spring" class="rounded"> 🌸 Primavera</label>
-                        <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="season-summer" class="rounded"> ☀️ Estate</label>
-                        <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="season-fall"   class="rounded"> 🍂 Autunno</label>
-                    </div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Stagionalità</label>
+                    <div id="review-season-chips" class="flex flex-wrap gap-2 mt-1 mb-2"></div>
+                    <select id="review-season-add" onchange="addReviewSeason()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" style="max-width:280px;">
+                        <option value="">— Aggiungi stagione —</option>
+                    </select>
                     <p class="text-xs text-gray-500 mt-2 italic" id="review-seasonality-reason"></p>
                 </div>
 
@@ -989,102 +974,79 @@
             <video id="modal-video-player" controls class="w-full" style="max-height:60vh; display:block; margin: 0 auto;"></video>
         </div>
 
-        <!-- Form in stile "articolo": niente bordi, contenuto leggibile -->
-        <div class="bg-white rounded-lg border border-gray-200 px-8 py-6">
+        <!-- Form: card separate su sfondo grigio -->
+        <div class="space-y-3">
 
-            <!-- TITOLO (grande, come heading) -->
-            <div class="content-section">
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5">
                 <div class="content-label">Titolo</div>
-                <input type="text" id="edit-video-title" class="content-input title-input" placeholder="Titolo del video">
+                <input type="text" id="edit-video-title" class="content-input title-input" placeholder="Titolo del video" oninput="markEditDirty()">
             </div>
 
-            <!-- USP -->
-            <div class="content-section">
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5">
                 <div class="content-label">USP</div>
-                <div class="flex gap-2 items-center">
-                    <select id="edit-video-usp" class="content-input" style="font-size:15px; flex:1;">
-                        <option value="">Caricamento...</option>
-                    </select>
-                    <button onclick="openEditUspInlineForm()" class="px-3 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-medium hover:bg-blue-100" title="Nuova USP">+</button>
-                </div>
-                <!-- Inline form per creare USP al volo -->
-                <div id="edit-usp-inline-form" style="display:none;" class="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg space-y-2">
-                    <input type="text" id="edit-usp-inline-label" placeholder="Label (es: Risparmio energetico)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
-                    <textarea id="edit-usp-inline-desc" placeholder="Descrizione (quando usare questa USP)..." rows="2" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"></textarea>
-                    <div id="error-edit-usp-inline" class="error-banner"></div>
-                    <div class="flex gap-2 justify-end">
-                        <button onclick="closeEditUspInlineForm()" class="px-3 py-1.5 text-gray-600 text-sm">Annulla</button>
-                        <button onclick="saveEditUspInline()" id="btn-save-edit-usp-inline" class="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700">Salva USP</button>
-                    </div>
-                </div>
+                <div id="edit-video-usp-chips" class="flex flex-wrap gap-2 mt-2 mb-2"></div>
+                <select id="edit-video-usp-add" onchange="addVideoUsp()" class="content-input" style="font-size:14px;max-width:280px;">
+                    <option value="">— Aggiungi USP —</option>
+                </select>
             </div>
 
-            <!-- STAGIONALITÀ -->
-            <div class="content-section">
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5">
                 <div class="content-label">Stagionalità</div>
-                <div class="flex flex-wrap gap-4 pt-1">
-                    <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="ev-winter" class="rounded"> ❄️ Inverno</label>
-                    <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="ev-spring" class="rounded"> 🌸 Primavera</label>
-                    <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="ev-summer" class="rounded"> ☀️ Estate</label>
-                    <label class="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer"><input type="checkbox" id="ev-fall"   class="rounded"> 🍂 Autunno</label>
-                </div>
+                <div id="edit-video-season-chips" class="flex flex-wrap gap-2 mt-2 mb-2"></div>
+                <select id="edit-video-season-add" onchange="addVideoSeason()" class="content-input" style="font-size:14px;max-width:280px;">
+                    <option value="">— Aggiungi stagione —</option>
+                </select>
             </div>
 
-            <!-- ATTORI -->
-            <div class="content-section">
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5">
                 <div class="content-label">Attori</div>
                 <div id="edit-video-actors-chips" class="flex flex-wrap gap-2 mb-3 mt-2"></div>
-                <select id="edit-video-add-actor" onchange="addVideoActor()" class="content-input" style="font-size:14px;">
+                <select id="edit-video-add-actor" onchange="addVideoActor()" class="content-input" style="font-size:14px;max-width:280px;">
                     <option value="">— Aggiungi attore esistente —</option>
                 </select>
             </div>
 
-            <!-- DESCRIZIONE -->
-            <div class="content-section">
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5">
                 <div class="content-label">Descrizione dettagliata</div>
-                <textarea id="edit-video-description" class="content-input" oninput="autoResize(this)"></textarea>
+                <textarea id="edit-video-description" class="content-input" oninput="autoResize(this);markEditDirty()"></textarea>
             </div>
 
-            <!-- HOOK -->
-            <div class="content-section">
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5">
                 <div class="content-label">🎯 Hook</div>
-                <textarea id="edit-video-hook" rows="1" class="content-input hook-input" oninput="autoResize(this)"></textarea>
+                <textarea id="edit-video-hook" rows="1" class="content-input hook-input" oninput="autoResize(this);markEditDirty()"></textarea>
             </div>
 
-            <!-- BODY -->
-            <div class="content-section">
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5">
                 <div class="content-label">💬 Body</div>
-                <textarea id="edit-video-body" class="content-input" oninput="autoResize(this)"></textarea>
+                <textarea id="edit-video-body" class="content-input" oninput="autoResize(this);markEditDirty()"></textarea>
             </div>
 
-            <!-- CTA -->
-            <div class="content-section">
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5">
                 <div class="content-label">📢 CTA</div>
-                <textarea id="edit-video-cta" rows="1" class="content-input cta-input" oninput="autoResize(this)"></textarea>
+                <textarea id="edit-video-cta" rows="1" class="content-input cta-input" oninput="autoResize(this);markEditDirty()"></textarea>
             </div>
 
-            <!-- COPY PARLATO -->
-            <div class="content-section">
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5">
                 <div class="content-label">🎙️ Copy parlato</div>
-                <textarea id="edit-video-spoken-copy" class="content-input" oninput="autoResize(this)"></textarea>
+                <textarea id="edit-video-spoken-copy" class="content-input" oninput="autoResize(this);markEditDirty()"></textarea>
             </div>
 
             <div id="error-edit-video" class="error-banner"></div>
 
-            <!-- PERFORMANCE META ADS — visibile solo per video con campagne FB linkate -->
-            <div class="content-section" id="video-kpi-section" style="display:none;">
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5" id="video-kpi-section" style="display:none;">
                 <div class="content-label">📊 Performance Meta Ads
                     <span id="video-kpi-period" class="text-xs text-gray-400 font-normal ml-2"></span>
                 </div>
                 <div id="video-kpi-content" class="mt-2"></div>
             </div>
 
-            <!-- Action buttons in fondo -->
-            <div class="flex items-center justify-between pt-6 mt-2 border-t border-gray-200">
-                <button onclick="deleteVideo()" class="px-4 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 text-sm font-medium">🗑 Elimina video</button>
-                <div class="flex gap-3">
-                    <button onclick="backToLibreria()" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
-                    <button onclick="saveVideoEdit()" id="btn-save-video-edit" class="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">Salva modifiche</button>
+            <div class="bg-white rounded-lg border border-gray-200 px-8 py-5">
+                <div class="flex items-center justify-between">
+                    <button onclick="deleteVideo()" class="px-4 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 text-sm font-medium">🗑 Elimina video</button>
+                    <div class="flex gap-3">
+                        <button onclick="backToLibreria()" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Annulla</button>
+                        <button onclick="saveVideoEdit()" id="btn-save-video-edit" class="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium">Salva modifiche</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1572,8 +1534,13 @@ function autoResizeAll(selector) {
 // NAVIGATION
 // ============================================================
 function showPage(pageId) {
-    // Se l'utente sta lasciando la scheda cliente con modifiche non salvate, conferma
     const currentPageId = document.querySelector('.page.active')?.id;
+    // Se l'utente sta lasciando la scheda video con modifiche non salvate, conferma
+    if (currentPageId === 'page-video-detail' && pageId !== 'page-video-detail') {
+        if (editVideoDirty && !confirm('Hai modifiche non salvate. Vuoi uscire senza salvare?')) return;
+        editVideoDirty = false;
+    }
+    // Se l'utente sta lasciando la scheda cliente con modifiche non salvate, conferma
     if (currentPageId === 'page-cliente-detail' && pageId !== 'page-cliente-detail') {
         if (!confirmLeaveClienteIfDirty()) return;
         clienteFormDirty = false;
@@ -1807,6 +1774,8 @@ async function openManualReview(videoId) {
     });
 
     await loadReviewUsp('');
+    reviewSelectedSeasons = [];
+    renderReviewSeasonChips();
     document.getElementById('review-usp-confidence').textContent = 'Inserimento manuale';
     document.getElementById('review-usp-reason').textContent = '';
     document.getElementById('review-seasonality-reason').textContent = '';
@@ -1969,7 +1938,7 @@ function populateFilters() {
     if (!loadedVideos.length) { filtersBar.style.display = 'none'; return; }
 
     // USPs unici dai video completati (escludiamo pending/failed senza USP)
-    const uniqueUsps = [...new Set(loadedVideos.map(v => v.usp).filter(Boolean))].sort();
+    const uniqueUsps = [...new Set(loadedVideos.flatMap(v => v.usps || (v.usp ? [v.usp] : [])))].sort();
 
     // Attori unici (id + nome)
     const actorMap = new Map();
@@ -2014,7 +1983,7 @@ function renderLibreria() {
     const searchLibreria = (document.getElementById('search-libreria')?.value || '').toLowerCase().trim();
     let videos = loadedVideos;
     if (searchLibreria) videos = videos.filter(v => (v.name || '').toLowerCase().includes(searchLibreria));
-    if (filterUspValue)   videos = videos.filter(v => v.usp === filterUspValue);
+    if (filterUspValue)   videos = videos.filter(v => (v.usps || [v.usp]).includes(filterUspValue));
     if (filterActorValue) videos = videos.filter(v => (v.actors||[]).some(a => a.id === filterActorValue));
 
     // Applica ordinamento KPI (i video senza KPI nel periodo vanno in fondo)
@@ -2085,7 +2054,7 @@ function renderVideoCard(v, idx) {
              <button onclick="event.stopPropagation(); deleteFailedVideo('${v.id}')" class="px-2 py-1 border border-gray-300 text-gray-600 text-xs rounded hover:bg-gray-50">Elimina</button>
            </div>`
         : `<p class="font-semibold text-gray-900 text-sm truncate mb-2">${escHtml(v.name)}</p>
-           ${v.usp ? `<p class="text-xs text-gray-500"><span class="font-medium text-gray-600">USP:</span> ${escHtml(v.usp)}</p>` : ''}
+           ${(v.usps||[]).length ? `<p class="text-xs text-gray-500"><span class="font-medium text-gray-600">USP:</span> ${(v.usps||[]).map(u=>escHtml(u)).join(', ')}</p>` : ''}
            <p class="text-xs text-gray-500 mt-1"><span class="font-medium text-gray-600">Stagione:</span> ${escHtml(stagioni)}</p>
            <p class="text-xs text-gray-500 mt-1"><span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>
            ${renderVideoKpiInline(v.id)}`;
@@ -2138,7 +2107,7 @@ function renderVideoRow(v, idx) {
     const infoOrFallback = isFailed
         ? `<p class="text-xs text-red-600 truncate" title="${escHtml(v.analysisError||'')}">${escHtml((v.analysisError||'Analisi fallita').slice(0,80))}</p>`
         : !isAnalyzing && !isPending
-        ? `<p class="text-xs text-gray-500 truncate">${v.usp?`<span class="font-medium text-gray-600">USP:</span> ${escHtml(v.usp)} · `:''}<span class="font-medium text-gray-600">Stagione:</span> ${escHtml(stagioni)} · <span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>`
+        ? `<p class="text-xs text-gray-500 truncate">${(v.usps||[]).length?`<span class="font-medium text-gray-600">USP:</span> ${(v.usps||[]).map(u=>escHtml(u)).join(', ')} · `:''}<span class="font-medium text-gray-600">Stagione:</span> ${escHtml(stagioni)} · <span class="font-medium text-gray-600">Attori:</span> ${escHtml(attori)}</p>`
         : `<p class="text-xs text-gray-400">${isPending?'Clicca per rivedere':'Analisi in corso...'}</p>`;
 
     return `
@@ -2205,6 +2174,7 @@ async function openVideoPlayer(idx) {
     if (!listV) return;
 
     editingVideoId = listV.id;
+    editVideoDirty = false;
 
     // Mostra la pagina dedicata invece del modal
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -2240,22 +2210,19 @@ async function openVideoPlayer(idx) {
 
     // Auto-resize delle textarea (altrimenti partono col min-height e tagliano il testo)
     requestAnimationFrame(() => autoResizeAll('#page-video-detail textarea.content-input'));
-    ['winter','spring','summer','fall'].forEach(s => {
-        const cb = document.getElementById('ev-'+s);
-        if (cb) cb.checked = (v.seasonality||[]).includes(s);
-    });
+    // Stagionalità caricata nel blocco successivo via renderEditVideoSeasonChips()
 
-    // Carica USP options
+    // Carica USP (dropdown + chip come Attori)
     try {
         const resp = await fetch(API_BASE+'/usp');
-        const usps = await resp.json();
-        const uspSel = document.getElementById('edit-video-usp');
-        uspSel.innerHTML = '<option value="">— Nessuna —</option>' +
-            usps.map(u=>`<option value="${escHtml(u.label)}">${escHtml(u.label)}</option>`).join('');
-        if (v.usp) {
-            for (const opt of uspSel.options) { if (opt.value===v.usp){opt.selected=true;break;} }
-        }
+        editVideoAllUsps = await resp.json();
+        editVideoSelectedUsps = (v.usps || (v.usp ? [v.usp] : [])).slice();
+        renderEditVideoUspChips();
     } catch(e) {}
+
+    // Carica stagionalità (dropdown + chip)
+    editVideoSelectedSeasons = (v.seasonality || []).slice();
+    renderEditVideoSeasonChips();
 
     // Carica attori DB per il dropdown "aggiungi"
     try {
@@ -2280,6 +2247,96 @@ async function openVideoPlayer(idx) {
         player.src = url;
     } catch(e) {}
 }
+
+// ---- USP chip+dropdown (edit video) ----
+let editVideoAllUsps = [];
+let editVideoSelectedUsps = [];
+
+function renderEditVideoUspChips() {
+    const el = document.getElementById('edit-video-usp-chips');
+    if (!el) return;
+    if (!editVideoSelectedUsps.length) {
+        el.innerHTML = '<p class="text-xs text-gray-400">Nessuna USP selezionata.</p>';
+    } else {
+        el.innerHTML = editVideoSelectedUsps.map(label => `
+            <span class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 border border-blue-200 text-blue-800 rounded-full text-xs font-medium">
+                ${escHtml(label)}
+                <button onclick="removeVideoUsp('${escHtml(label)}')" class="text-blue-400 hover:text-blue-700 leading-none text-base">&times;</button>
+            </span>
+        `).join('');
+    }
+    // Aggiorna dropdown: mostra solo USP non ancora selezionate
+    const sel = document.getElementById('edit-video-usp-add');
+    if (sel) {
+        sel.innerHTML = '<option value="">— Aggiungi USP —</option>' +
+            editVideoAllUsps.filter(u => !editVideoSelectedUsps.includes(u.label))
+                .map(u => `<option value="${escHtml(u.label)}">${escHtml(u.label)}</option>`).join('');
+    }
+}
+function addVideoUsp() {
+    const sel = document.getElementById('edit-video-usp-add');
+    const val = sel.value;
+    if (!val) return;
+    if (!editVideoSelectedUsps.includes(val)) editVideoSelectedUsps.push(val);
+    sel.value = '';
+    renderEditVideoUspChips();
+    markEditDirty();
+}
+function removeVideoUsp(label) {
+    editVideoSelectedUsps = editVideoSelectedUsps.filter(l => l !== label);
+    renderEditVideoUspChips();
+    markEditDirty();
+}
+
+// ---- Stagionalità chip+dropdown (edit video) ----
+const ALL_SEASONS = [
+    { value: 'winter', label: '❄️ Inverno' },
+    { value: 'spring', label: '🌸 Primavera' },
+    { value: 'summer', label: '☀️ Estate' },
+    { value: 'fall',   label: '🍂 Autunno' },
+];
+let editVideoSelectedSeasons = [];
+
+function renderEditVideoSeasonChips() {
+    const el = document.getElementById('edit-video-season-chips');
+    if (!el) return;
+    if (!editVideoSelectedSeasons.length) {
+        el.innerHTML = '<p class="text-xs text-gray-400">Nessuna stagione selezionata.</p>';
+    } else {
+        el.innerHTML = editVideoSelectedSeasons.map(s => {
+            const info = ALL_SEASONS.find(x => x.value === s) || { label: s };
+            return `
+                <span class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 border border-blue-200 text-blue-800 rounded-full text-xs font-medium">
+                    ${info.label}
+                    <button onclick="removeVideoSeason('${s}')" class="text-blue-400 hover:text-blue-700 leading-none text-base">&times;</button>
+                </span>`;
+        }).join('');
+    }
+    const sel = document.getElementById('edit-video-season-add');
+    if (sel) {
+        sel.innerHTML = '<option value="">— Aggiungi stagione —</option>' +
+            ALL_SEASONS.filter(s => !editVideoSelectedSeasons.includes(s.value))
+                .map(s => `<option value="${s.value}">${s.label}</option>`).join('');
+    }
+}
+function addVideoSeason() {
+    const sel = document.getElementById('edit-video-season-add');
+    const val = sel.value;
+    if (!val) return;
+    if (!editVideoSelectedSeasons.includes(val)) editVideoSelectedSeasons.push(val);
+    sel.value = '';
+    renderEditVideoSeasonChips();
+    markEditDirty();
+}
+function removeVideoSeason(val) {
+    editVideoSelectedSeasons = editVideoSelectedSeasons.filter(s => s !== val);
+    renderEditVideoSeasonChips();
+    markEditDirty();
+}
+
+// ---- Dirty state tracking (Fix 4) ----
+let editVideoDirty = false;
+function markEditDirty() { editVideoDirty = true; }
 
 function renderVideoActorChips() {
     const el = document.getElementById('edit-video-actors-chips');
@@ -2309,11 +2366,13 @@ function addVideoActor() {
     editingVideoActors.push({ actorId, name: actorName, confidence: 0.9 });
     sel.value = '';
     renderVideoActorChips();
+    markEditDirty();
 }
 
 function removeVideoActor(idx) {
     editingVideoActors.splice(idx,1);
     renderVideoActorChips();
+    markEditDirty();
 }
 
 async function saveVideoEdit() {
@@ -2327,8 +2386,8 @@ async function saveVideoEdit() {
     const body        = document.getElementById('edit-video-body').value.trim();
     const cta         = document.getElementById('edit-video-cta').value.trim();
     const spokenCopy  = document.getElementById('edit-video-spoken-copy').value.trim();
-    const uspLabel    = document.getElementById('edit-video-usp').value;
-    const seasonality = ['winter','spring','summer','fall'].filter(s=>document.getElementById('ev-'+s)?.checked);
+    const uspLabels   = editVideoSelectedUsps.slice();
+    const seasonality = editVideoSelectedSeasons.slice();
     const actors      = editingVideoActors.map(a=>({ actorId:a.actorId, confidence:a.confidence }));
 
     if (!name) { showError('error-edit-video','Inserisci un titolo.'); btn.disabled=false; btn.textContent='Salva modifiche'; return; }
@@ -2336,7 +2395,7 @@ async function saveVideoEdit() {
     try {
         const resp = await fetch(API_BASE+'/videos/'+editingVideoId+'/confirm', {
             method:'POST', headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({ name, description, hook, body, cta, spokenCopy, uspLabel, seasonality, actors })
+            body: JSON.stringify({ name, description, hook, body, cta, spokenCopy, uspLabels, seasonality, actors })
         });
         if (!resp.ok) { const d=await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }
 
@@ -2412,9 +2471,13 @@ async function saveEditUspInline() {
 function closeVideoModal() {
     const p = document.getElementById('modal-video-player');
     if (p) { p.pause(); p.src = ''; }
+    editVideoDirty = false;
     showPage('page-libreria');
 }
-function backToLibreria() { closeVideoModal(); }
+function backToLibreria() {
+    if (editVideoDirty && !confirm('Hai modifiche non salvate. Vuoi uscire senza salvare?')) return;
+    closeVideoModal();
+}
 
 // ============================================================
 // ATTORI
@@ -2859,15 +2922,14 @@ async function openReviewModal(videoId) {
     document.getElementById('review-body').value          = analysis.body || '';
     document.getElementById('review-cta').value           = analysis.cta || '';
     document.getElementById('review-spoken-copy').value   = analysis.spokenCopy || '';
-    ['winter','spring','summer','fall'].forEach(s => {
-        const cb = document.getElementById('season-'+s);
-        if (cb) cb.checked = Array.isArray(analysis.seasonality) && analysis.seasonality.includes(s);
-    });
+    // Stagionalità chip+dropdown
+    reviewSelectedSeasons = Array.isArray(analysis.seasonality) ? analysis.seasonality.slice() : [];
+    renderReviewSeasonChips();
 
     // Carica USP options + match tollerante
-    await loadReviewUsp(analysis.usp);
-    const uspSel = document.getElementById('review-usp');
-    document.getElementById('review-usp-confidence').textContent = analysis.usp ? `Suggerito dall'analisi: "${analysis.usp}"` : '';
+    const suggestedUsps = analysis.usps || (analysis.usp ? [analysis.usp] : []);
+    await loadReviewUsp(suggestedUsps);
+    document.getElementById('review-usp-confidence').textContent = suggestedUsps.length ? `Suggerito dall'analisi: "${suggestedUsps.join(', ')}"` : '';
     document.getElementById('review-usp-reason').textContent = analysis.uspReason ? `Perché: ${analysis.uspReason}` : '';
     document.getElementById('review-seasonality-reason').textContent = analysis.seasonalityReason ? `Perché: ${analysis.seasonalityReason}` : '';
 
@@ -2918,29 +2980,99 @@ function closeReviewModal() {
     closeInlineUspForm();
 }
 
+// ---- Review: USP chip+dropdown ----
+let reviewAllUsps = [];
+let reviewSelectedUsps = [];
+
 async function loadReviewUsp(selectedLabel) {
-    const sel = document.getElementById('review-usp');
     try {
         const resp = await fetch(API_BASE+'/usp');
-        const usps = await resp.json();
-        loadedUsps = usps;
+        reviewAllUsps = await resp.json();
+        loadedUsps = reviewAllUsps;
 
-        // Match tollerante: prima esatto, poi prefisso (prima del ':'), poi case-insensitive
-        let matchedLabel = '';
-        if (selectedLabel) {
-            const exact = usps.find(u => u.label === selectedLabel);
-            if (exact) matchedLabel = exact.label;
-            else {
-                const prefix = selectedLabel.split(':')[0].trim();
-                const ci = usps.find(u => u.label.toLowerCase() === prefix.toLowerCase());
-                if (ci) matchedLabel = ci.label;
-            }
-        }
-        sel.innerHTML = '<option value="">— Nessuna —</option>' +
-            usps.map(u => `<option value="${escHtml(u.label)}" ${u.label===matchedLabel?'selected':''}>${escHtml(u.label)}</option>`).join('');
-    } catch(e) {
-        sel.innerHTML = '<option value="">Errore caricamento</option>';
+        // selectedLabel può essere stringa singola o array
+        const selectedLabels = Array.isArray(selectedLabel) ? selectedLabel : (selectedLabel ? [selectedLabel] : []);
+        reviewSelectedUsps = selectedLabels.map(sl => {
+            const exact = reviewAllUsps.find(u => u.label === sl);
+            if (exact) return exact.label;
+            const prefix = sl.split(':')[0].trim();
+            const ci = reviewAllUsps.find(u => u.label.toLowerCase() === prefix.toLowerCase());
+            return ci ? ci.label : '';
+        }).filter(Boolean);
+
+        renderReviewUspChips();
+    } catch(e) {}
+}
+
+function renderReviewUspChips() {
+    const el = document.getElementById('review-usp-chips');
+    if (!el) return;
+    if (!reviewSelectedUsps.length) {
+        el.innerHTML = '<p class="text-xs text-gray-400">Nessuna USP selezionata.</p>';
+    } else {
+        el.innerHTML = reviewSelectedUsps.map(label => `
+            <span class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 border border-blue-200 text-blue-800 rounded-full text-xs font-medium">
+                ${escHtml(label)}
+                <button onclick="removeReviewUsp('${escHtml(label)}')" class="text-blue-400 hover:text-blue-700 leading-none text-base">&times;</button>
+            </span>
+        `).join('');
     }
+    const sel = document.getElementById('review-usp-add');
+    if (sel) {
+        sel.innerHTML = '<option value="">— Aggiungi USP —</option>' +
+            reviewAllUsps.filter(u => !reviewSelectedUsps.includes(u.label))
+                .map(u => `<option value="${escHtml(u.label)}">${escHtml(u.label)}</option>`).join('');
+    }
+}
+function addReviewUsp() {
+    const sel = document.getElementById('review-usp-add');
+    const val = sel.value;
+    if (!val) return;
+    if (!reviewSelectedUsps.includes(val)) reviewSelectedUsps.push(val);
+    sel.value = '';
+    renderReviewUspChips();
+}
+function removeReviewUsp(label) {
+    reviewSelectedUsps = reviewSelectedUsps.filter(l => l !== label);
+    renderReviewUspChips();
+}
+
+// ---- Review: Stagionalità chip+dropdown ----
+let reviewSelectedSeasons = [];
+
+function renderReviewSeasonChips() {
+    const el = document.getElementById('review-season-chips');
+    if (!el) return;
+    if (!reviewSelectedSeasons.length) {
+        el.innerHTML = '<p class="text-xs text-gray-400">Nessuna stagione selezionata.</p>';
+    } else {
+        el.innerHTML = reviewSelectedSeasons.map(s => {
+            const info = ALL_SEASONS.find(x => x.value === s) || { label: s };
+            return `
+                <span class="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 border border-blue-200 text-blue-800 rounded-full text-xs font-medium">
+                    ${info.label}
+                    <button onclick="removeReviewSeason('${s}')" class="text-blue-400 hover:text-blue-700 leading-none text-base">&times;</button>
+                </span>`;
+        }).join('');
+    }
+    const sel = document.getElementById('review-season-add');
+    if (sel) {
+        sel.innerHTML = '<option value="">— Aggiungi stagione —</option>' +
+            ALL_SEASONS.filter(s => !reviewSelectedSeasons.includes(s.value))
+                .map(s => `<option value="${s.value}">${s.label}</option>`).join('');
+    }
+}
+function addReviewSeason() {
+    const sel = document.getElementById('review-season-add');
+    const val = sel.value;
+    if (!val) return;
+    if (!reviewSelectedSeasons.includes(val)) reviewSelectedSeasons.push(val);
+    sel.value = '';
+    renderReviewSeasonChips();
+}
+function removeReviewSeason(val) {
+    reviewSelectedSeasons = reviewSelectedSeasons.filter(s => s !== val);
+    renderReviewSeasonChips();
 }
 
 // ----- Frame extraction da video (per attori senza foto DB) -----
@@ -3336,16 +3468,16 @@ async function saveReview() {
     const body          = document.getElementById('review-body').value.trim();
     const cta           = document.getElementById('review-cta').value.trim();
     const spokenCopy    = document.getElementById('review-spoken-copy').value.trim();
-    const uspLabel      = document.getElementById('review-usp').value;
-    const seasonality   = ['winter','spring','summer','fall'].filter(s => document.getElementById('season-'+s)?.checked);
+    const uspLabels     = reviewSelectedUsps.slice();
+    const seasonality   = reviewSelectedSeasons.slice();
 
     if (!name) {
         showError('error-review', 'Inserisci un titolo.');
         btn.disabled = false; btn.textContent = 'Conferma e salva';
         return;
     }
-    if (!uspLabel) {
-        showError('error-review', 'Seleziona una USP.');
+    if (uspLabels.length === 0) {
+        showError('error-review', 'Seleziona almeno una USP.');
         btn.disabled = false; btn.textContent = 'Conferma e salva';
         return;
     }
@@ -3386,7 +3518,7 @@ async function saveReview() {
             method:'POST', headers:{'Content-Type':'application/json'},
             body: JSON.stringify({
                 name, description, hook, body, cta, spokenCopy,
-                uspLabel, seasonality, actors: actorsPayload
+                uspLabels, seasonality, actors: actorsPayload
             })
         });
         if (!resp.ok) { const d = await resp.json().catch(()=>({})); throw new Error(d.error||'Errore server'); }

@@ -70,6 +70,7 @@ interface AnalysisResult {
     suggestedName?: string;
   }>;
   usp: string;
+  usps?: string[];
   uspReason?: string;
   seasonality: string[];
   seasonalityReason?: string;
@@ -140,8 +141,8 @@ NON aggiungere altri attori oltre a questi. La lista è chiusa.
   ${candidatePhotos.length > 0 ? `"candidateAnalysis": [
     { "tempId": "...", "gender": "M|F|?", "region": "Nord|Centro|Sud|null", "suggestedName": "..." }
   ],
-  ` : ""}"usp": "${needUsp ? "SOLO_LA_LABEL" : partialData!.usp}",
-  "uspReason": "Spiegazione (1-2 frasi) del perché hai scelto questa USP",
+  ` : ""}"usps": ${needUsp ? '["LABEL_1", "LABEL_2"]' : JSON.stringify(partialData!.usp ? [partialData!.usp] : [])},
+  "uspReason": "Spiegazione (1-2 frasi) del perché hai scelto queste USP",
   "seasonality": ["winter", "spring", "summer", "fall"],
   "seasonalityReason": "Spiegazione (1-2 frasi) del perché hai scelto/escluso queste stagioni",
   "duration": 45
@@ -151,7 +152,7 @@ ${needUsp ? `LISTA USP DISPONIBILI (scegli SOLO la label, senza descrizione). Pe
 ${uspLabels}
 
 ` : ''}Importante:
-- USP: ${needUsp ? `il campo "usp" deve contenere ESCLUSIVAMENTE la label esatta (es: "Risparmio economico"), NIENTE descrizione, NIENTE due punti, NIENTE testo aggiuntivo. La motivazione va separatamente in "uspReason". Confronta il video con gli ESEMPI RECENTI di ogni USP per scegliere la più simile.` : `usa esattamente "${partialData!.usp}"`}
+- USP: ${needUsp ? `il campo "usps" è un ARRAY di label esatte (es: ["Risparmio economico", "Produzione"]). Seleziona TUTTE le USP applicabili al video, anche più di una se il video copre più argomenti. NIENTE descrizione, NIENTE due punti, NIENTE testo aggiuntivo nelle label. La motivazione va separatamente in "uspReason". Confronta il video con gli ESEMPI RECENTI di ogni USP per scegliere le più simili.` : `usa esattamente ${JSON.stringify(partialData!.usp ? [partialData!.usp] : [])}`}
 - description: SCRIVI SCRIVI SCRIVI. Non sintetizzare. Deve essere usata per analisi marketing e generazione AI di nuovi video — quindi più dettaglio = meglio. NIENTE descrizione fisica degli attori (cambia tra video).
 - spokenCopy: VERAMENTE pulito. Niente "ehm". Niente "cioè, voglio dire". Niente ripetizioni inutili.
 - hook/body/cta: estrai dal flusso del video. Se il video non ha CTA esplicita, ipotizza dalla narrativa (es. "Compila il modulo" se appare nel testo a schermo).
@@ -238,7 +239,9 @@ REGOLE STAGIONALITÀ:
     const cleanJson = jsonMatch ? jsonMatch[1].trim() : responseText.trim();
     const analysis: AnalysisResult = JSON.parse(cleanJson);
 
-    if (!needUsp && partialData?.usp) analysis.usp = partialData.usp;
+    // Normalizza: supporta sia vecchio formato "usp" singolo che nuovo "usps" array
+    if (analysis.usp && !analysis.usps) analysis.usps = [analysis.usp];
+    if (!needUsp && partialData?.usp) analysis.usps = [partialData.usp];
 
     return analysis;
   } finally {

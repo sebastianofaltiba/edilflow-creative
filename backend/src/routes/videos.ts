@@ -38,7 +38,7 @@ const VideoConfirmSchema = z.object({
   hook: z.string().nullable().optional(),
   body: z.string().nullable().optional(),
   cta: z.string().nullable().optional(),
-  uspLabel: z.string().min(1, "USP is required"),
+  uspLabels: z.array(z.string().min(1)).min(1, "Almeno una USP richiesta"),
   seasonality: z.array(z.string()).default([]),
   actors: z.array(z.object({
     actorId: z.string().optional(),
@@ -187,7 +187,7 @@ router.get("/analysis-status/:id", async (req: Request, res: Response) => {
         status: "completed",
         description: full?.description,
         seasonality: full?.seasonality,
-        usp: (full?.usp as any)?.label,
+        usps: (full?.usps || []).map((u: any) => u.label),
         actors: ((full?.actors ?? []) as Prisma.VideoActorGetPayload<{ include: { actor: true } }>[]).map((va) => ({
           id: va.actor.id,
           name: va.actor.name,
@@ -217,7 +217,7 @@ router.post("/:id/confirm", async (req: Request, res: Response): Promise<void> =
       res.status(400).json({ errors: validation.error.flatten() });
       return;
     }
-    const { name, description, spokenCopy, hook, body, cta, uspLabel, seasonality, actors } = validation.data;
+    const { name, description, spokenCopy, hook, body, cta, uspLabels, seasonality, actors } = validation.data;
 
     const video = await prisma.video.findUnique({ where: { id } });
     if (!video) {
@@ -225,9 +225,10 @@ router.post("/:id/confirm", async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    const usp = await prisma.uSP.findFirst({ where: { label: uspLabel } });
-    if (!usp) {
-      res.status(400).json({ error: `USP not found: ${uspLabel}` });
+    // Trova tutte le USP per label
+    const usps = await prisma.uSP.findMany({ where: { label: { in: uspLabels } } });
+    if (usps.length === 0) {
+      res.status(400).json({ error: `Nessuna USP trovata per: ${uspLabels.join(", ")}` });
       return;
     }
 
@@ -242,7 +243,7 @@ router.post("/:id/confirm", async (req: Request, res: Response): Promise<void> =
         body: body ?? null,
         cta: cta ?? null,
         seasonality,
-        uspId: usp.id,
+        usps: { set: usps.map(u => ({ id: u.id })) },
         status: "completed",
         analysisData: Prisma.DbNull,
       },
@@ -366,7 +367,7 @@ router.get("/", async (req: Request, res: Response) => {
     const videos = await prisma.video.findMany({
       orderBy: { name: "asc" },
       include: {
-        usp: true,
+        usps: { select: { id: true, label: true }, orderBy: { label: "asc" } },
         actors: { include: { actor: true } },
       },
     });
@@ -394,7 +395,10 @@ router.get("/", async (req: Request, res: Response) => {
           seasonality: isPending ? (analysisData.seasonality || []) : v.seasonality,
           usp: isPending
             ? analysisData.usp || null
-            : (v.usp as any)?.label || null,
+            : (v.usps || []).map((u: any) => u.label).join(", ") || null,
+          usps: isPending
+            ? (analysisData.usp ? [analysisData.usp] : [])
+            : (v.usps || []).map((u: any) => u.label),
           actors: isPending
             ? (analysisData.actors || []).map((a: any) => ({
                 id: a.actorId || null,
@@ -438,7 +442,8 @@ router.get("/:id", async (req: Request, res: Response) => {
       cta: video.cta,
       duration: video.duration,
       seasonality: video.seasonality,
-      usp: (video.usp as any)?.label,
+      usp: (video.usps || []).map((u: any) => u.label).join(", ") || null,
+      usps: (video.usps || []).map((u: any) => u.label),
       videoUrl,
       actors: ((video.actors ?? []) as Prisma.VideoActorGetPayload<{ include: { actor: true } }>[]).map((va) => ({
         id: va.actor.id,
@@ -571,7 +576,8 @@ export async function triggerAnalysis(
       hook: analysis.hook,
       body: analysis.body,
       cta: analysis.cta,
-      usp: analysis.usp,
+      usp: analysis.usp,  // backward compat
+      usps: analysis.usps || (analysis.usp ? [analysis.usp] : []),
       uspReason: analysis.uspReason,
       seasonality: analysis.seasonality,
       seasonalityReason: analysis.seasonalityReason,

@@ -8,3 +8,4 @@ dist/
 *.mov
 .claude/
 face-models/
+.superpowers/

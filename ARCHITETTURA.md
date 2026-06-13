@@ -184,7 +184,7 @@ Le foto degli attori "nuovi" vengono salvate in `drafts/` durante l'analisi. Son
 Schema completo in `backend/prisma/schema.prisma`. Sintesi delle entità:
 
 ```
-USP  ◀──────────┐
+USP  ◀──────────┐──────── Client (M-N via _ClientUSPs)
                 │
                 │ (un USP per video, opzionale)
                 ▼
@@ -193,16 +193,27 @@ USP  ◀──────────┐
                        └──▶ Client (M-N via VideoClient)
                        │
                        └──▶ KPI    (1-N, metriche da Meta Ads)
+                       │
+                       └──▶ MetaCampaignLink (1-N, decisioni campagne FB)
+
+Client ──▶ MetaAdLink (1-N, ads visti)
+Client ──▶ MetaCampaignLink (1-N, decisioni campagne)
+Client ──▶ GeoZone (N-1, opzionale)
+
+AppSetting (key-value per config app, es. token Meta)
 ```
 
 | Modello | Campi chiave | Note |
 |---|---|---|
-| **Video** | `name, description, spokenCopy, hook, body, cta, fingerprint, duration, storageUrl, uspId, seasonality[], status, analysisData (JSON), actors, clients, kpis` | `fingerprint` SHA-256 unique → anti-duplicato. `analysisData` JSON con output Gemini raw. |
+| **Video** | `name, description, spokenCopy, hook, body, cta, fingerprint, duration, storageUrl, uspId, seasonality[], status, analysisData (JSON), metaFbVideoId, audioFingerprint, audioFingerprintTail, faceSignature (Float[128]), faceSignatures (JSON), faceCount` | `fingerprint` SHA-256 unique → anti-duplicato. `metaFbVideoId` per match istantaneo con FB. `audioFingerprint`/`Tail` per dedup audio. `faceSignature` per dedup volti. |
 | **Actor** | `name, gender, region, photoUrl, faceEmbedding (Float[])` | `faceEmbedding` 128-dim usato per il matching. `region` = Nord/Centro/Sud (pronuncia). |
-| **USP** | `label (unique), description` | Catalogo unique selling proposition. |
-| **Client** | `name, referente, indirizzo, metaAdAccountId (opt), geoZoneId (opt)` | I campi Meta sono opzionali in attesa dell'integrazione FB. |
-| **GeoZone** | `label (unique), latitude, longitude, radiusKm` | Aree geo per targeting (in roadmap). |
-| **KPI** | `videoId, clientId, actorId, uspId, impressions, clicks, ctr, spend, dateRange` | Tabella metriche Meta Ads (in roadmap). |
+| **USP** | `label (unique), description, clients (M-N)` | Catalogo USP. Collegate ai clienti per filtrare video suggeriti. |
+| **Client** | `name, referente, indirizzo, raggioKm, budgetGiornaliero, latitude, longitude, metaAdAccountId, metaAdAccountName, geoZoneId, usps (M-N)` | Geolocalizzato (geocoding automatico da indirizzo). `raggioKm` default 30. |
+| **MetaCampaignLink** | `fbCampaignId (unique), fbCampaignName, clientId, videoId (opt), principalFbAdId (opt), status` | Decisione utente per campagna FB: `pending` → `linked` o `ignored`. |
+| **MetaAdLink** | `fbAdId (unique), fbAdName, fbAdsetId, fbCampaignId, clientId` | Tracking ads visti, per aggregare KPI per video via campagna. |
+| **GeoZone** | `label (unique), latitude, longitude, radiusKm` | Aree geo per targeting. |
+| **KPI** | `videoId, clientId, actorId, uspId, impressions, clicks, ctr, spend, dateRange` | Tabella metriche (non usata per ora — i KPI Meta sono calcolati in real-time dall'API). |
+| **AppSetting** | `key (PK), value` | Config app key/value. Usato per `META_ACCESS_TOKEN`. |
 | **VideoActor** | `videoId+actorId (PK), confidence` | Pivot M-N. |
 | **VideoClient** | `videoId+clientId (PK)` | Pivot M-N. |
 
@@ -513,17 +524,51 @@ Cosa NON è ancora protetto:
 
 ---
 
-## 13. Roadmap — Integrazione Facebook Ads
+## 13. Integrazione Meta / Facebook Ads (implementata)
 
-Prossimo step concordato. Il modello `Client` ha già i campi `metaAdAccountId` e `geoZoneId` (opzionali) preparati. Da fare:
+L'integrazione Meta Ads è attiva. Ecco come funziona:
 
-1. **OAuth Meta Business** → l'utente collega il proprio Business Manager
-2. **Ad Account selection** → popolare `Client.metaAdAccountId`
-3. **GeoZone setup** → definire aree di copertura cliente
-4. **Sync KPI giornaliero** → cronjob che pull impressions/clicks/spend/CTR e li scrive in `KPI`
-5. **Dashboard correlazione**: per ogni video confermato in libreria mostrare aggregato KPI raggruppato per `(cliente × USP × attore × seasonality)`
+### 13.1 Token e configurazione
+- Il token Meta viene salvato dal frontend tramite `PUT /api/settings/META_ACCESS_TOKEN` (modello `AppSetting`).
+- Il backend lo legge dal DB a ogni richiesta, non serve riavviare.
 
-I dati creativi (descrizione, hook, body, CTA, attori, USP) sono già pronti. Manca solo l'inflow Meta.
+### 13.2 Collegamento cliente ↔ ad account
+- Ogni `Client` ha un campo opzionale `metaAdAccountId` (es. `act_123456`).
+- La UI mostra gli ad account FB disponibili e permette di associarli al cliente.
+
+### 13.3 Flusso campagne
+1. **Sync campagne** — `GET /api/meta/clienti/:id/campaigns` interroga l'API Meta e scopre campagne/adset/ads attive. Le campagne vengono tracciate in `MetaCampaignLink` (stato `pending`). Gli ads singoli in `MetaAdLink`.
+2. **Decisione utente** — Per ogni campagna nuova, l'utente può:
+   - **Analizza e importa** (`link-by-fb-video`) — scarica l'MP4 da FB, fa deduplicazione 3-layer, se nuovo importa e lancia Gemini
+   - **Associa a video esistente** (`link-with-video`) — linka manualmente a un video già in libreria
+   - **Ignora** — cambia stato a `ignored`
+   - **Scollega** — riporta una campagna linkata a `pending`
+3. **Deduplicazione 3-layer** — Quando un video viene scaricato da FB:
+   - Layer 1: `metaFbVideoId` (match esatto, istantaneo)
+   - Layer 2: `fingerprint` SHA-256 del file / `audioFingerprint` audio dal sec 10 / `audioFingerprintTail` ultimi 10 sec
+   - Layer 3: `faceSignature` — confronto embedding facciali (cosine similarity)
+   - Se match con confidence media → `409` al frontend → modal confronto video side-by-side → utente decide
+4. **Ad principale** — Una campagna DCT ha 3 ads gemelli. L'utente sceglie quale è il "principale" (`principalFbAdId`), che diventa il video di riferimento. I 3 ads condividono la stessa decisione.
+
+### 13.4 KPI
+- `GET /api/meta/video-kpis?since&until` — KPI aggregate per video (spend, clicks, impressions, leads, CTR, CPL)
+- `GET /api/meta/clienti-kpis?since&until` — KPI aggregate per cliente, con breakdown per video
+- `GET /api/meta/clienti/:id/kpis-timeseries?since&until` — Serie giornaliera lead/CPL per grafico andamento
+- I KPI vengono interrogati in tempo reale dall'API Meta (no caching/cronjob) con i date range configurati dall'utente.
+
+### 13.5 Video suggeriti
+- `GET /api/clienti/:id/video-suggestions?limit=5` — Algoritmo di ranking che:
+  - Filtra video con USP compatibili al cliente
+  - Esclude video già usati dallo stesso cliente
+  - Penalizza video usati in zone geografiche sovrapposte
+  - Ordina per CPL storico (migliori in cima), poi "mai usato" come bonus
+  - Mostra preview video al hover con autoplay
+
+### 13.6 Mappa clienti
+- Nella pagina Clienti c'è una mappa Leaflet/OpenStreetMap con tutti i clienti geolocalizzati.
+- Ogni marker mostra un cerchio con il raggio d'azione del cliente.
+- Tooltip all'hover: nome, raggio, video attivi collegati.
+- Click sul marker → apre il dettaglio cliente.
 
 ---
 
@@ -556,7 +601,9 @@ edilflow-creative/
 │       │   ├── videos.ts
 │       │   ├── actors.ts
 │       │   ├── usp.ts
-│       │   └── clienti.ts
+│       │   ├── clienti.ts
+│       │   ├── meta.ts          ← integrazione Meta Ads (campagne, KPI, dedup)
+│       │   └── settings.ts     ← AppSetting key/value (token Meta, ecc.)
 │       └── services/
 │           ├── VideoService.ts     ← MinIO + helper Prisma video
 │           ├── GeminiService.ts    ← analisi video

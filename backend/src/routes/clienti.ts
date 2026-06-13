@@ -232,12 +232,12 @@ router.get("/:id/video-suggestions", async (req: Request, res: Response): Promis
     // Tutti i video che hanno almeno una USP compatibile (status completed)
     const candidateVideos = await prisma.video.findMany({
       where: {
-        uspId: { in: clientUspIds },
+        usps: { some: { id: { in: clientUspIds } } },
         status: "completed",
       },
       select: {
         id: true, name: true, storageUrl: true,
-        usp: { select: { id: true, label: true } },
+        usps: { select: { id: true, label: true } },
         actors: { select: { actor: { select: { name: true } } } },
         metaCampaignLinks: {
           where: { status: "linked" },
@@ -301,7 +301,7 @@ router.get("/:id/video-suggestions", async (req: Request, res: Response): Promis
       eligible.push({
         id: v.id,
         name: v.name,
-        usp: v.usp?.label || null,
+        usp: (v.usps || []).map((u: any) => u.label).join(", ") || null,
         actors: v.actors.map(a => a.actor.name).filter(Boolean),
         neverUsed: otherUsages.length === 0,
         usedBy: Array.from(usedByMap.values()),

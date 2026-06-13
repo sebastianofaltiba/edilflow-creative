@@ -21,8 +21,7 @@ model Video {
   fingerprint     String   @unique
   duration        Int
   storageUrl      String
-  usp             USP?     @relation(fields: [uspId], references: [id])
-  uspId           String?
+  usps            USP[]    @relation("VideoUSPs")
   seasonality     String[]
   status          String   @default("analyzing") // analyzing | pending_review | completed | analysis_failed
   analysisData    Json?
@@ -66,7 +65,7 @@ model USP {
   id              String   @id @default(uuid())
   label           String   @unique
   description     String
-  videos          Video[]
+  videos          Video[]  @relation("VideoUSPs")
   kpis            KPI[]
   clients         Client[] @relation("ClientUSPs")
   createdAt       DateTime @default(now())

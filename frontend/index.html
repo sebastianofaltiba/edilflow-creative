@@ -272,7 +272,8 @@
     <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
         <h1 class="text-xl font-bold text-gray-900">EdilFlow</h1>
         <nav class="flex items-center gap-1">
-            <div class="nav-link active" id="nav-libreria" onclick="showPage('page-libreria')">Libreria<span id="nav-libreria-dot" class="nav-dot hidden"></span></div>
+            <div class="nav-link"        id="nav-hook"      onclick="showPage('page-hook')">Hook</div>
+            <div class="nav-link active" id="nav-libreria" onclick="showPage('page-libreria')">Body<span id="nav-libreria-dot" class="nav-dot hidden"></span></div>
             <div class="nav-link"        id="nav-attori"   onclick="showPage('page-attori')">Attori</div>
             <div class="nav-link"        id="nav-usp"      onclick="showPage('page-usp')">USP</div>
             <div class="nav-link"        id="nav-clienti"  onclick="showPage('page-clienti')">Clienti<span id="nav-clienti-dot" class="nav-dot hidden"></span></div>
@@ -288,12 +289,31 @@
 
 
 <!-- ============================================================ -->
+<!-- PAGE: HOOK                                                   -->
+<!-- ============================================================ -->
+<div id="page-hook" class="page">
+    <main class="max-w-6xl mx-auto px-6 py-10">
+        <div class="flex items-center justify-between mb-8">
+            <h2 class="text-xl font-semibold text-gray-900">Hook</h2>
+        </div>
+        <div class="mb-4">
+            <input type="text" id="search-hook" placeholder="Cerca per nome…" oninput="renderHooks()"
+                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div id="hook-container">
+            <p class="text-gray-400 text-sm text-center py-12">Caricamento...</p>
+        </div>
+        <p id="hook-count" class="text-sm text-gray-400 mt-6 text-center"></p>
+    </main>
+</div>
+
+<!-- ============================================================ -->
 <!-- PAGE: LIBRERIA VIDEO (default)                               -->
 <!-- ============================================================ -->
 <div id="page-libreria" class="page active">
     <main class="max-w-6xl mx-auto px-6 py-10">
         <div class="flex items-center justify-between mb-8">
-            <h2 class="text-xl font-semibold text-gray-900">Libreria video</h2>
+            <h2 class="text-xl font-semibold text-gray-900">Body</h2>
             <div class="flex items-center gap-3">
                 <div class="view-toggle" id="view-toggle-libreria">
                     <button data-mode="grid" onclick="setViewMode('libreria','grid')" title="Schede">
@@ -310,7 +330,6 @@
         </div>
         <!-- Range date per KPI Meta Ads (globale, salvato in localStorage, ereditato dal dettaglio video) -->
         <div class="flex flex-wrap items-center gap-2 mb-6">
-            <span class="text-xs font-medium text-gray-500 uppercase mr-1">KPI Meta Ads:</span>
             <div class="flex items-center gap-1.5">
                 <label class="text-xs text-gray-500">Dal</label>
                 <input type="date" id="kpi-since" onchange="onKpiDateChange()"
@@ -479,7 +498,6 @@
 
         <!-- Date picker KPI globale (sincronizzato con quello in libreria) + ordina -->
         <div class="flex flex-wrap items-center gap-2 mb-6">
-            <span class="text-xs font-medium text-gray-500 uppercase mr-1">KPI Meta Ads:</span>
             <div class="flex items-center gap-1.5">
                 <label class="text-xs text-gray-500">Dal</label>
                 <input type="date" id="kpi-since-clienti" onchange="onKpiDateChangeClienti()"
@@ -499,6 +517,8 @@
             <span class="text-xs font-medium text-gray-500 uppercase ml-2">Ordina per:</span>
             <select id="sort-clienti" onchange="onClientiSortChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <option value="default">Predefinito (nome)</option>
+                <option value="name_asc">Nome A→Z</option>
+                <option value="name_desc">Nome Z→A</option>
                 <option value="spend_desc">Spesa ↓</option>
                 <option value="spend_asc">Spesa ↑</option>
                 <option value="leads_desc">Risultati (lead) ↓</option>
@@ -902,6 +922,43 @@
 
 
 <!-- ============================================================ -->
+<!-- MODAL: Dettaglio Hook                                        -->
+<!-- ============================================================ -->
+<div id="modal-hook-detail-overlay" class="modal-overlay">
+    <div class="modal-box w-full max-w-lg mx-4">
+        <h3 class="text-lg font-semibold text-gray-900 mb-4">Dettaglio hook</h3>
+        <div class="space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Nome hook</label>
+                <p id="hook-detail-name" class="text-sm text-gray-900"></p>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Body collegato</label>
+                <p id="hook-detail-video" class="text-sm text-gray-900"></p>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Video hook</label>
+                <div id="hook-detail-player" class="rounded-lg overflow-hidden bg-gray-100" style="display:none;">
+                    <video id="hook-detail-video-el" controls class="w-full" style="max-height:300px;"></video>
+                </div>
+                <p id="hook-detail-no-video" class="text-sm text-gray-400">Nessun video caricato</p>
+                <div class="mt-2">
+                    <label class="inline-flex items-center gap-2 px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-medium hover:bg-blue-100 transition cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                        <span id="hook-upload-label">Carica video</span>
+                        <input type="file" id="hook-video-input" accept="video/*" onchange="uploadHookVideo()" class="hidden">
+                    </label>
+                </div>
+            </div>
+        </div>
+        <div id="error-hook-detail" class="text-sm text-red-600 mt-3" style="display:none;"></div>
+        <div class="flex justify-end gap-3 mt-6">
+            <button onclick="closeModal('modal-hook-detail-overlay')" class="px-4 py-2 text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm font-medium">Chiudi</button>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
 <!-- MODAL: Nuova USP                                             -->
 <!-- ============================================================ -->
 <div id="modal-nuova-usp-overlay" class="modal-overlay">
@@ -1080,39 +1137,136 @@
                 <input type="text" id="edit-cliente-nome" class="content-input title-input" placeholder="Nome del cliente">
             </div>
 
-            <!-- REFERENTE -->
+            <!-- REFERENTE + PROJECT MANAGER (stessa riga) -->
             <div class="content-section">
-                <div class="content-label">Referente</div>
-                <input type="text" id="edit-cliente-referente" class="content-input" placeholder="Es. Mario Rossi">
-            </div>
-
-            <!-- INDIRIZZO con autocomplete Nominatim -->
-            <div class="content-section">
-                <div class="content-label">Indirizzo
-                    <span id="edit-cliente-geo-status" class="text-xs text-gray-400 font-normal ml-2"></span>
-                </div>
-                <div class="relative">
-                    <input type="text" id="edit-cliente-indirizzo" class="content-input" placeholder="Es. Via Roma 1, Milano"
-                        autocomplete="off"
-                        oninput="onClienteAddressInput()"
-                        onchange="onClienteAddressChange()"
-                        onblur="setTimeout(() => { hideAddressSuggestions(); onClienteAddressChange(); }, 200)">
-                    <div id="edit-cliente-address-suggestions"
-                         class="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-20 max-h-72 overflow-y-auto hidden"></div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+                    <div>
+                        <div class="content-label">Referente</div>
+                        <input type="text" id="edit-cliente-referente" class="content-input" placeholder="Es. Mario Rossi">
+                    </div>
+                    <div>
+                        <div class="content-label">Project Manager</div>
+                        <select id="edit-cliente-pm" class="content-input" style="font-size:14px;">
+                            <option value="">— Seleziona —</option>
+                            <option value="Filippo Colombara">Filippo Colombara</option>
+                            <option value="Raffaele Mulas">Raffaele Mulas</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 
-            <!-- RAGGIO -->
+            <!-- INDIRIZZO + RAGGIO (stessa riga) -->
             <div class="content-section">
-                <div class="content-label">Raggio d'azione (km)</div>
-                <input type="number" id="edit-cliente-raggio" class="content-input" placeholder="30" min="1" max="500"
-                    oninput="onClienteRaggioChange()">
+                <div style="display:grid; grid-template-columns:1fr 100px; gap:16px;">
+                    <div>
+                        <div class="content-label">Indirizzo
+                            <span id="edit-cliente-geo-status" class="text-xs text-gray-400 font-normal ml-2"></span>
+                        </div>
+                        <div class="relative">
+                            <input type="text" id="edit-cliente-indirizzo" class="content-input" placeholder="Es. Via Roma 1, Milano"
+                                autocomplete="off"
+                                oninput="onClienteAddressInput()"
+                                onchange="onClienteAddressChange()"
+                                onblur="setTimeout(() => { hideAddressSuggestions(); onClienteAddressChange(); }, 200)">
+                            <div id="edit-cliente-address-suggestions"
+                                 class="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-20 max-h-72 overflow-y-auto hidden"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="content-label">Raggio (km)</div>
+                        <input type="number" id="edit-cliente-raggio" class="content-input" placeholder="30" min="1" max="500"
+                            oninput="onClienteRaggioChange()">
+                    </div>
+                </div>
             </div>
 
-            <!-- BUDGET -->
+            <!-- ZONE OPERATIVE (multi-zona) -->
             <div class="content-section">
-                <div class="content-label">Budget pubblicitario giornaliero (€)</div>
-                <input type="number" id="edit-cliente-budget" class="content-input" placeholder="50" min="0" step="0.01">
+                <div class="content-label" style="margin-bottom:8px;">Zone Operative</div>
+                <div id="edit-cliente-zone-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+                <div style="margin-top:8px; display:flex; gap:8px;">
+                    <button onclick="addZonaOperativa('raggio')" class="px-3 py-1.5 text-xs bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100">+ Zona a raggio</button>
+                    <button onclick="addZonaOperativa('provincia')" class="px-3 py-1.5 text-xs bg-green-50 text-green-700 border border-green-200 rounded-lg hover:bg-green-100">+ Zona a provincia</button>
+                </div>
+            </div>
+
+            <!-- BUDGET giornaliero + mensile (sincronizzati) -->
+            <div class="content-section">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <div class="content-label">Budget giornaliero (€)</div>
+                        <input type="number" id="edit-cliente-budget" class="content-input" placeholder="50" min="0" step="5"
+                            oninput="document.getElementById('edit-cliente-budget-mensile').value = this.value ? Math.round(parseFloat(this.value) * 30) : ''">
+                    </div>
+                    <div>
+                        <div class="content-label">Budget mensile (€)</div>
+                        <input type="number" id="edit-cliente-budget-mensile" class="content-input" placeholder="1500" min="0" step="50"
+                            oninput="document.getElementById('edit-cliente-budget').value = this.value ? Math.round(parseFloat(this.value) / 30) : ''">
+                    </div>
+                </div>
+            </div>
+
+            <!-- SETTER -->
+            <div class="content-section">
+                <div class="content-label">Setter</div>
+                <select id="edit-cliente-setter" class="content-input" style="font-size:14px;">
+                    <option value="">— Seleziona —</option>
+                    <option value="Federica Vigolo">Federica Vigolo</option>
+                    <option value="Barbara Poli">Barbara Poli</option>
+                    <option value="Silvia Carlenzoli">Silvia Carlenzoli</option>
+                    <option value="Chantal Polles">Chantal Polles</option>
+                    <option value="Maria Teresa Trezza">Maria Teresa Trezza</option>
+                    <option value="Isabella Forcella">Isabella Forcella</option>
+                    <option value="Cristina Turcan">Cristina Turcan</option>
+                    <option value="Paola Sesenna">Paola Sesenna</option>
+                    <option value="Sara Terribile">Sara Terribile</option>
+                    <option value="LORO">LORO</option>
+                </select>
+            </div>
+
+            <!-- OBIETTIVO APPUNTAMENTI -->
+            <div class="content-section">
+                <div class="content-label">Obiettivo appuntamenti</div>
+                <input type="number" id="edit-cliente-obiettivo-app" class="content-input" placeholder="Es. 50" min="0">
+            </div>
+
+            <!-- DURATA + DISTANZA APPUNTAMENTI (dropdown mezz'ora) -->
+            <div class="content-section">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <div class="content-label">Durata appuntamenti</div>
+                        <select id="edit-cliente-durata-app" class="content-input" style="font-size:14px;">
+                            <option value="">— Seleziona —</option>
+                            <option value="30 min">30 min</option>
+                            <option value="1 ora">1 ora</option>
+                            <option value="1 ora 30 min">1 ora 30 min</option>
+                            <option value="2 ore">2 ore</option>
+                            <option value="2 ore 30 min">2 ore 30 min</option>
+                            <option value="3 ore">3 ore</option>
+                            <option value="3 ore 30 min">3 ore 30 min</option>
+                            <option value="4 ore">4 ore</option>
+                        </select>
+                    </div>
+                    <div>
+                        <div class="content-label">Distanza appuntamenti</div>
+                        <select id="edit-cliente-distanza-app" class="content-input" style="font-size:14px;">
+                            <option value="">— Seleziona —</option>
+                            <option value="30 min">30 min</option>
+                            <option value="1 ora">1 ora</option>
+                            <option value="1 ora 30 min">1 ora 30 min</option>
+                            <option value="2 ore">2 ore</option>
+                            <option value="2 ore 30 min">2 ore 30 min</option>
+                            <option value="3 ore">3 ore</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ORARI APPUNTAMENTI (card compatte per ogni commerciale) -->
+            <div class="content-section">
+                <div class="content-label">Orari appuntamenti</div>
+                <div id="edit-cliente-orari-cards" class="mt-2 space-y-2"></div>
+                <button onclick="addOrariCommerciale()" class="mt-2 text-sm text-blue-600 hover:text-blue-800 font-medium">+ Aggiungi commerciale</button>
             </div>
 
             <!-- USP applicabili al cliente (multi-select) -->
@@ -1127,13 +1281,23 @@
                 </div>
                 <!-- Colonna mappa: 1/3 di larghezza su desktop -->
                 <div class="lg:col-span-1">
-                    <div class="content-label mt-3">📍 Area d'azione</div>
-                    <div id="edit-cliente-map" class="mt-2 rounded-lg border border-gray-200" style="height: 360px; background:#f3f4f6;"></div>
-                    <p id="edit-cliente-map-hint" class="text-xs text-gray-400 mt-2"></p>
+                    <div id="edit-cliente-map" class="mt-3 rounded-lg border border-gray-200" style="height: 360px; background:#f3f4f6;"></div>
+                    <p id="edit-cliente-map-hint" class="text-xs text-gray-400 mt-2" style="display:none;"></p>
 
                     <!-- Video suggeriti per questo cliente -->
                     <div id="edit-cliente-suggestions" class="mt-5">
                         <div class="content-label">🎬 Video suggeriti</div>
+                        <div class="flex flex-wrap gap-3 mt-2 mb-2">
+                            <label class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
+                                <input type="checkbox" id="sugg-ignora-raggio" onchange="loadClienteSuggestions()" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"> Ignora raggio
+                            </label>
+                            <label class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
+                                <input type="checkbox" id="sugg-ignora-usp" onchange="loadClienteSuggestions()" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"> Ignora USP
+                            </label>
+                            <label class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
+                                <input type="checkbox" id="sugg-escludi-attore" onchange="loadClienteSuggestions()" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"> Escludi stesso attore nel raggio
+                            </label>
+                        </div>
                         <div id="edit-cliente-suggestions-list" class="mt-2 space-y-2">
                             <p class="text-xs text-gray-400">Caricamento…</p>
                         </div>
@@ -1179,15 +1343,19 @@
                     <button onclick="setCampaignsPreset(30)"                data-camp-preset="30"              class="camp-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">30g</button>
                     <button onclick="setCampaignsPreset(90)"                data-camp-preset="90"              class="camp-preset-btn px-2.5 py-1 text-xs text-gray-600 border border-gray-300 rounded hover:bg-gray-50">90g</button>
                     <label class="flex items-center gap-1.5 ml-2 text-sm text-gray-700 cursor-pointer select-none">
-                        <input type="checkbox" id="campaigns-only-active" onchange="renderCurrentMetaLevel()" class="rounded">
+                        <input type="checkbox" id="campaigns-only-active" onchange="renderCurrentMetaLevel()" class="rounded" checked>
                         Solo attive
                     </label>
-                    <button onclick="reloadCurrentMetaLevel()" class="ml-auto px-3 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded text-sm hover:bg-blue-100">Aggiorna</button>
+                    <label class="flex items-center gap-1.5 ml-1 text-sm text-gray-700 cursor-pointer select-none">
+                        <input type="checkbox" id="campaigns-only-edilflow" onchange="renderCurrentMetaLevel()" class="rounded" checked>
+                        Edilflow
+                    </label>
+                    <button onclick="reloadCurrentMetaLevel()" class="ml-auto p-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded hover:bg-blue-100" title="Aggiorna"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h5M20 20v-5h-5M5.05 14.95A7 7 0 0112 5a7 7 0 016.95 6.05M18.95 9.05A7 7 0 0112 19a7 7 0 01-6.95-6.05"/></svg></button>
                 </div>
                 <!-- Grafico KPI giornaliere (lead + CPL) -->
                 <div id="cliente-chart-wrapper" class="mb-4" style="display:none;">
                     <div class="border border-gray-200 rounded-lg p-3 bg-white">
-                        <div class="text-xs text-gray-500 mb-2">Andamento lead e CPL nel periodo</div>
+                        <!-- grafico -->
                         <canvas id="cliente-chart" style="max-height: 220px;"></canvas>
                     </div>
                 </div>
@@ -1425,6 +1593,19 @@
     <video id="suggestion-video-popup-player" playsinline preload="none" style="width:100%;height:100%;object-fit:cover;"></video>
 </div>
 
+<div id="sync-overlay" class="modal-overlay" style="z-index:9999; background:rgba(0,0,0,0.4);">
+    <div style="background:white; border-radius:16px; padding:32px 40px; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,0.3); max-width:400px;">
+        <div style="margin-bottom:16px;">
+            <svg class="animate-spin" style="width:36px;height:36px;margin:0 auto;color:#2563eb;" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle style="opacity:0.25;" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path style="opacity:0.75;" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+        </div>
+        <p id="sync-overlay-text" style="font-size:15px; font-weight:600; color:#111827;">Sincronizzazione in corso…</p>
+        <p style="font-size:13px; color:#6b7280; margin-top:8px;">Potrebbe richiedere 10-30 secondi</p>
+    </div>
+</div>
+
 <div id="photo-expand-overlay" class="photo-expand-overlay" onclick="closePhotoExpand()">
     <img id="photo-expand-img" src="" alt="">
 </div>
@@ -1549,8 +1730,9 @@ function showPage(pageId) {
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.getElementById(pageId).classList.add('active');
     document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
-    const navMap = { 'page-libreria': 'nav-libreria', 'page-attori': 'nav-attori', 'page-usp': 'nav-usp', 'page-clienti': 'nav-clienti' };
+    const navMap = { 'page-hook': 'nav-hook', 'page-libreria': 'nav-libreria', 'page-attori': 'nav-attori', 'page-usp': 'nav-usp', 'page-clienti': 'nav-clienti' };
     if (navMap[pageId]) document.getElementById(navMap[pageId]).classList.add('active');
+    if (pageId === 'page-hook')     loadHooks();
     if (pageId === 'page-libreria') { loadLibreria(); initKpiDateRange(); loadVideoKpis(); }
     if (pageId === 'page-attori')   loadAttori();
     if (pageId === 'page-usp')      loadUsp();
@@ -2477,6 +2659,131 @@ function closeVideoModal() {
 function backToLibreria() {
     if (editVideoDirty && !confirm('Hai modifiche non salvate. Vuoi uscire senza salvare?')) return;
     closeVideoModal();
+}
+
+// ============================================================
+// HOOK
+// ============================================================
+let loadedHooks = [];
+
+async function loadHooks() {
+    try {
+        const resp = await fetch(API_BASE + '/hooks');
+        loadedHooks = await resp.json();
+        renderHooks();
+    } catch(e) {
+        document.getElementById('hook-container').innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Errore caricamento.</p>';
+    }
+}
+
+function renderHooks() {
+    const cont = document.getElementById('hook-container');
+    const countEl = document.getElementById('hook-count');
+    const search = (document.getElementById('search-hook')?.value || '').toLowerCase().trim();
+
+    if (!loadedHooks.length) {
+        cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessun hook nel database.</p>';
+        countEl.textContent = '';
+        return;
+    }
+
+    let filtered = loadedHooks;
+    if (search) filtered = filtered.filter(h => h.name.toLowerCase().includes(search) || h.videoName.toLowerCase().includes(search));
+
+    if (!filtered.length) {
+        cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessun hook corrisponde alla ricerca.</p>';
+        countEl.textContent = `0 di ${loadedHooks.length} hook`;
+        return;
+    }
+
+    const trashSvg = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>`;
+
+    cont.innerHTML = filtered.map((h, i) => {
+        const idx = loadedHooks.indexOf(h);
+        return `
+            <div class="video-list-row cursor-pointer" onclick="openHookDetail(${idx})">
+                <div class="video-list-thumb" style="background:#f3f4f6;">
+                    ${h.videoUrl
+                        ? `<video src="${escHtml(h.videoUrl)}" class="w-full h-full object-cover" muted></video>`
+                        : `<div class="thumb-placeholder"><svg class="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg></div>`
+                    }
+                </div>
+                <div class="flex-1 min-w-0">
+                    <p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(h.name)}</p>
+                    <p class="text-xs text-gray-500 truncate">Body: ${escHtml(h.videoName)}</p>
+                </div>
+                <button onclick="event.stopPropagation(); deleteHook(${idx})"
+                    class="ml-2 text-gray-400 hover:text-red-600 p-2 flex-shrink-0"
+                    title="Elimina hook">${trashSvg}</button>
+            </div>`;
+    }).join('');
+
+    countEl.textContent = search
+        ? `${filtered.length} di ${loadedHooks.length} hook (filtrati)`
+        : `${loadedHooks.length} hook nel database`;
+}
+
+let editingHookId = null;
+
+function openHookDetail(idx) {
+    const h = loadedHooks[idx];
+    if (!h) return;
+    editingHookId = h.id;
+    document.getElementById('hook-detail-name').textContent = h.name;
+    document.getElementById('hook-detail-video').textContent = h.videoName;
+    const player = document.getElementById('hook-detail-player');
+    const videoEl = document.getElementById('hook-detail-video-el');
+    const noVideo = document.getElementById('hook-detail-no-video');
+    document.getElementById('hook-video-input').value = '';
+    document.getElementById('hook-upload-label').textContent = 'Carica video';
+    if (h.videoUrl) {
+        videoEl.src = h.videoUrl;
+        player.style.display = 'block';
+        noVideo.style.display = 'none';
+    } else {
+        player.style.display = 'none';
+        noVideo.style.display = 'block';
+        videoEl.src = '';
+    }
+    openModal('modal-hook-detail-overlay');
+}
+
+async function uploadHookVideo() {
+    const file = document.getElementById('hook-video-input').files[0];
+    if (!file || !editingHookId) return;
+    const label = document.getElementById('hook-upload-label');
+    label.textContent = 'Caricamento...';
+    try {
+        const fd = new FormData();
+        fd.append('video', file);
+        const resp = await fetch(API_BASE + '/hooks/' + editingHookId + '/video', { method: 'PUT', body: fd });
+        if (!resp.ok) { const d = await resp.json().catch(() => ({})); throw new Error(d.error || 'Errore'); }
+        const data = await resp.json();
+        const player = document.getElementById('hook-detail-player');
+        const videoEl = document.getElementById('hook-detail-video-el');
+        const noVideo = document.getElementById('hook-detail-no-video');
+        videoEl.src = data.videoUrl;
+        player.style.display = 'block';
+        noVideo.style.display = 'none';
+        label.textContent = 'Sostituisci video';
+        loadHooks();
+    } catch(e) {
+        alert('Errore: ' + e.message);
+        label.textContent = 'Carica video';
+    }
+}
+
+async function deleteHook(idx) {
+    const h = loadedHooks[idx];
+    if (!h) return;
+    if (!confirm('Eliminare l\'hook "' + h.name + '"?')) return;
+    try {
+        const resp = await fetch(API_BASE + '/hooks/' + h.id, { method: 'DELETE' });
+        if (!resp.ok) throw new Error('Errore eliminazione');
+        loadHooks();
+    } catch(e) {
+        alert('Errore: ' + e.message);
+    }
 }
 
 // ============================================================
@@ -3677,6 +3984,15 @@ function renderClienti() {
     const mode = viewModes.clienti;
     const trashSvg = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a2 2 0 012-2h2a2 2 0 012 2v3"/></svg>`;
 
+    // Nome display: nome Asana + [nome pagina FB] se diverso
+    const displayName = (c) => {
+        let dn = escHtml(c.nome);
+        if (c.metaAdAccountName && c.metaAdAccountName.toLowerCase() !== (c.nome || '').toLowerCase()) {
+            dn += ` <span class="text-gray-400 font-normal">[${escHtml(c.metaAdAccountName)}]</span>`;
+        }
+        return dn;
+    };
+
     // Pallino rosso accanto al nome quando il cliente ha ad pending
     const pendingDot = (c) => (c.pendingCampaignsCount || 0) > 0
         ? `<span class="inline-block w-2 h-2 bg-red-500 rounded-full ml-1.5 align-middle" title="${c.pendingCampaignsCount} campagne da gestire"></span>`
@@ -3697,8 +4013,8 @@ function renderClienti() {
                 <button onclick="event.stopPropagation(); deleteCliente('${c.id}','${escHtml(c.nome).replace(/'/g,'&#39;')}')"
                     class="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 border border-gray-200 text-gray-500 hover:text-red-600 hover:border-red-200 opacity-0 group-hover:opacity-100 transition flex items-center justify-center shadow-sm"
                     title="Elimina cliente">${trashSvg}</button>
-                <p class="font-semibold text-gray-900 text-sm truncate mb-2 pr-8">${escHtml(c.nome)}${pendingDot(c)}</p>
-                <p class="text-xs text-gray-500 mb-1"><span class="font-medium text-gray-600">Referente:</span> ${escHtml(c.referente || '—')}</p>
+                <p class="font-semibold text-gray-900 text-sm truncate mb-2 pr-8">${displayName(c)}${pendingDot(c)}</p>
+                <p class="text-xs text-gray-500 mb-1"><span class="font-medium text-gray-600">Referente:</span> ${escHtml(c.referente || '—')}${c.projectManager ? ` <span class="font-medium text-gray-600 ml-2">PM:</span> ${escHtml(c.projectManager)}` : ''}</p>
                 <p class="text-xs text-gray-500"><span class="font-medium text-gray-600">Indirizzo:</span> ${escHtml(c.indirizzo || '—')}</p>
                 ${kpiBlock(c)}
             </div>`).join('') + '</div>';
@@ -3710,7 +4026,7 @@ function renderClienti() {
             <div class="bg-white border border-gray-200 rounded-lg mb-2 hover:shadow-md hover:border-gray-300 transition cursor-pointer" onclick="openClienteDetail('${c.id}')">
                 <div class="flex gap-4 px-4 py-3 items-center">
                     <div class="flex-1 min-w-0">
-                        <p class="font-semibold text-gray-900 text-sm truncate mb-1">${escHtml(c.nome)}${pendingDot(c)}</p>
+                        <p class="font-semibold text-gray-900 text-sm truncate mb-1">${displayName(c)}${pendingDot(c)}</p>
                         <p class="text-xs text-gray-500 truncate">${escHtml(meta)}</p>
                     </div>
                     <button onclick="event.stopPropagation(); deleteCliente('${c.id}','${escHtml(c.nome).replace(/'/g,'&#39;')}')"
@@ -3896,9 +4212,16 @@ async function openClienteDetail(id) {
 
     document.getElementById('edit-cliente-nome').value      = c.nome || '';
     document.getElementById('edit-cliente-referente').value = c.referente || '';
+    document.getElementById('edit-cliente-pm').value        = c.projectManager || '';
     document.getElementById('edit-cliente-indirizzo').value = c.indirizzo || '';
-    document.getElementById('edit-cliente-raggio').value    = c.raggioKm != null ? c.raggioKm : 30;
+    document.getElementById('edit-cliente-raggio').value    = c.raggioKm != null ? c.raggioKm : '';
     document.getElementById('edit-cliente-budget').value    = c.budgetGiornaliero != null ? c.budgetGiornaliero : '';
+    document.getElementById('edit-cliente-budget-mensile').value = c.budgetGiornaliero != null ? Math.round(c.budgetGiornaliero * 30) : '';
+    document.getElementById('edit-cliente-setter').value   = c.setter || '';
+    document.getElementById('edit-cliente-obiettivo-app').value = c.obiettivoAppuntamenti != null ? c.obiettivoAppuntamenti : '';
+    document.getElementById('edit-cliente-durata-app').value = c.durataAppuntamenti || '';
+    document.getElementById('edit-cliente-distanza-app').value = c.distanzaAppuntamenti || '';
+    try { initOrariGrid(c.orariAppuntamenti ? JSON.parse(c.orariAppuntamenti) : null); } catch(_) { initOrariGrid(null); }
     document.getElementById('edit-cliente-geo-status').textContent = '';
     clearError('error-edit-cliente');
 
@@ -3906,9 +4229,10 @@ async function openClienteDetail(id) {
     editingClienteUspIds = (c.usps || []).map(u => u.id);
     renderClienteUspsUI();
 
+    initZoneOperative(c.zoneOperative);
     renderMetaStatus(c);
     // Inizializza mappa con i dati attuali del cliente
-    renderClienteMap(c.latitude, c.longitude, c.raggioKm || 30, c.indirizzo);
+    renderClienteMap(c.latitude, c.longitude, c.raggioKm, c.indirizzo);
     // Carica video suggeriti (best-effort, async)
     loadClienteSuggestions();
     // Reset dirty (i populate sopra non sono "modifiche utente")
@@ -3991,13 +4315,17 @@ function renderClienteMap(lat, lon, raggioKm, indirizzo) {
 
     if (lat != null && lon != null) {
         _leafletMarker = L.marker([lat, lon]).addTo(_leafletMap);
-        _leafletCircle = L.circle([lat, lon], {
-            radius: (raggioKm || 30) * 1000,  // metri
-            color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.15, weight: 2,
-        }).addTo(_leafletMap);
-        // Zoom sul cerchio
-        _leafletMap.fitBounds(_leafletCircle.getBounds(), { padding: [20, 20], maxZoom: 11 });
-        hint.textContent = `📍 Posizione geocodificata. Raggio: ${raggioKm || 30} km`;
+        if (raggioKm != null && raggioKm > 0) {
+            _leafletCircle = L.circle([lat, lon], {
+                radius: raggioKm * 1000,
+                color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.15, weight: 2,
+            }).addTo(_leafletMap);
+            _leafletMap.fitBounds(_leafletCircle.getBounds(), { padding: [20, 20], maxZoom: 11 });
+            hint.textContent = `📍 Posizione geocodificata. Raggio: ${raggioKm} km`;
+        } else {
+            _leafletMap.setView([lat, lon], 10);
+            hint.textContent = `📍 Posizione geocodificata.`;
+        }
     } else {
         // Vista Italia, niente marker
         _leafletMap.setView([42.5, 12.5], 5);
@@ -4005,6 +4333,7 @@ function renderClienteMap(lat, lon, raggioKm, indirizzo) {
             ? "⚠ Indirizzo non geocodificato. Salva il cliente per geolocalizzarlo."
             : "Inserisci un indirizzo per vedere la posizione sulla mappa.";
     }
+    renderZoneOnMap();
 }
 
 // Aggiorna il cerchio quando l'utente cambia il raggio (no chiamata backend, è solo visuale)
@@ -4019,6 +4348,251 @@ function onClienteRaggioChange() {
     }).addTo(_leafletMap);
     _leafletMap.fitBounds(_leafletCircle.getBounds(), { padding: [20, 20], maxZoom: 11 });
     document.getElementById('edit-cliente-map-hint').textContent = `📍 Posizione geocodificata. Raggio: ${raggio} km`;
+}
+
+// ── Zone Operative (multi-zona) ──
+let _zoneOperative = []; // [{tipo:'raggio',indirizzo,km},{tipo:'provincia',nome}]
+let _zoneMapLayers = []; // leaflet layers per le zone
+
+function initZoneOperative(data) {
+    _zoneOperative = Array.isArray(data) ? data.map(z => ({...z})) : [];
+    renderZoneOperativeUI();
+}
+
+function renderZoneOperativeUI() {
+    const el = document.getElementById('edit-cliente-zone-list');
+    if (!el) return;
+    if (_zoneOperative.length === 0) {
+        el.innerHTML = '';
+        renderZoneOnMap();
+        return;
+    }
+    el.innerHTML = _zoneOperative.map((z, i) => {
+        if (z.tipo === 'raggio') {
+            return `<div class="flex items-center gap-2 p-2 bg-blue-50 border border-blue-200 rounded-lg">
+                <span class="text-xs font-medium text-blue-700 whitespace-nowrap">Raggio</span>
+                <input type="text" value="${escHtml(z.indirizzo||'')}" placeholder="Indirizzo"
+                    class="content-input flex-1" style="font-size:13px; padding:4px 8px;"
+                    onchange="_zoneOperative[${i}].indirizzo=this.value; _zoneOperative[${i}].lat=null; _zoneOperative[${i}].lon=null; clienteFormDirty=true;">
+                <input type="number" value="${z.km||30}" placeholder="km" min="1" max="500"
+                    class="content-input" style="font-size:13px; padding:4px 8px; width:70px;"
+                    onchange="_zoneOperative[${i}].km=parseInt(this.value)||30; clienteFormDirty=true; renderZoneOnMap();">
+                <span class="text-xs text-gray-500">km</span>
+                <button onclick="removeZonaOperativa(${i})" class="text-red-400 hover:text-red-600 text-lg leading-none" title="Rimuovi">&times;</button>
+            </div>`;
+        } else {
+            return `<div class="flex items-center gap-2 p-2 bg-green-50 border border-green-200 rounded-lg">
+                <span class="text-xs font-medium text-green-700 whitespace-nowrap">Provincia</span>
+                <input type="text" value="${escHtml(z.nome||'')}" placeholder="Nome provincia (es. Torino)"
+                    class="content-input flex-1" style="font-size:13px; padding:4px 8px;"
+                    onchange="_zoneOperative[${i}].nome=this.value; _zoneOperative[${i}].lat=null; _zoneOperative[${i}].lon=null; _zoneOperative[${i}].geojson=null; clienteFormDirty=true;">
+                <button onclick="removeZonaOperativa(${i})" class="text-red-400 hover:text-red-600 text-lg leading-none" title="Rimuovi">&times;</button>
+            </div>`;
+        }
+    }).join('');
+    renderZoneOnMap();
+}
+
+function addZonaOperativa(tipo) {
+    if (tipo === 'raggio') _zoneOperative.push({tipo:'raggio', indirizzo:'', km:30, lat:null, lon:null});
+    else _zoneOperative.push({tipo:'provincia', nome:'', lat:null, lon:null, geojson:null});
+    clienteFormDirty = true;
+    renderZoneOperativeUI();
+}
+
+function removeZonaOperativa(idx) {
+    _zoneOperative.splice(idx, 1);
+    clienteFormDirty = true;
+    renderZoneOperativeUI();
+}
+
+const _provinceBoundaryCache = {};
+async function fetchProvinceBoundary(nome) {
+    if (_provinceBoundaryCache[nome]) return _provinceBoundaryCache[nome];
+    try {
+        const q = encodeURIComponent(nome + ', Italia');
+        const url = `https://nominatim.openstreetmap.org/search?q=${q}&format=json&polygon_geojson=1&limit=1&featuretype=settlement`;
+        const res = await fetch(url, {headers:{'Accept-Language':'it'}});
+        const data = await res.json();
+        if (data.length > 0 && data[0].geojson) {
+            _provinceBoundaryCache[nome] = data[0].geojson;
+            return data[0].geojson;
+        }
+    } catch(e) { console.warn('Province boundary fetch failed:', nome, e); }
+    return null;
+}
+
+function renderZoneOnMap() {
+    if (!_leafletMap) return;
+    _zoneMapLayers.forEach(l => _leafletMap.removeLayer(l));
+    _zoneMapLayers = [];
+    const bounds = [];
+    const provincesToFetch = [];
+    _zoneOperative.forEach((z, i) => {
+        if (z.lat == null || z.lon == null) return;
+        if (z.tipo === 'raggio') {
+            const circle = L.circle([z.lat, z.lon], {
+                radius: (z.km || 30) * 1000,
+                color: '#7c3aed', fillColor: '#8b5cf6', fillOpacity: 0.12, weight: 2, dashArray: '6 4',
+            }).addTo(_leafletMap);
+            const marker = L.marker([z.lat, z.lon]).addTo(_leafletMap).bindTooltip(z.indirizzo || 'Zona', {permanent: false});
+            _zoneMapLayers.push(circle, marker);
+            bounds.push(circle.getBounds());
+        } else if (z.tipo === 'provincia' || z.tipo === 'citta') {
+            if (z.geojson) {
+                const poly = L.geoJSON(z.geojson, {
+                    style: {color:'#059669', fillColor:'#10b981', fillOpacity:0.15, weight:2}
+                }).addTo(_leafletMap);
+                _zoneMapLayers.push(poly);
+                bounds.push(poly.getBounds());
+            } else {
+                const marker = L.marker([z.lat, z.lon], {
+                    icon: L.divIcon({className:'', html:'<div style="background:#059669;color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3);">P</div>', iconSize:[24,24], iconAnchor:[12,12]})
+                }).addTo(_leafletMap).bindTooltip(z.nome || 'Provincia', {permanent: false});
+                _zoneMapLayers.push(marker);
+                bounds.push(L.latLng(z.lat, z.lon));
+                provincesToFetch.push({zone: z, index: i});
+            }
+        }
+    });
+    if (bounds.length > 0 && _leafletMarker) {
+        const allBounds = L.latLngBounds([_leafletMarker.getLatLng()]);
+        bounds.forEach(b => { if (b.extend) allBounds.extend(b); else allBounds.extend(b); });
+        _leafletMap.fitBounds(allBounds, { padding: [30, 30], maxZoom: 11 });
+    }
+    if (provincesToFetch.length > 0) {
+        Promise.all(provincesToFetch.map(async ({zone}) => {
+            const geojson = await fetchProvinceBoundary(zone.nome);
+            if (geojson) zone.geojson = geojson;
+        })).then(() => { if (provincesToFetch.some(p => p.zone.geojson)) renderZoneOnMap(); });
+    }
+}
+
+// ── Orari appuntamenti: multi-commerciale ──
+const _orariGiorni = ['Lun','Mar','Mer','Gio','Ven','Sab','Dom'];
+let _orariCommerciali = []; // [{nome, giorni: {Lun:[{start,end}], ...}, expanded: false}]
+
+function initOrariGrid(data) {
+    _orariCommerciali = [];
+    if (data && Array.isArray(data)) {
+        _orariCommerciali = data.map(c => ({
+            nome: c.nome || '',
+            giorni: (() => { const g = {}; for (const d of _orariGiorni) g[d] = Array.isArray(c.giorni?.[d]) ? c.giorni[d] : []; return g; })(),
+            expanded: false,
+        }));
+    } else if (data && typeof data === 'object' && !Array.isArray(data)) {
+        // Legacy single-person format: {Lun:[...], Mar:[...]}
+        const c = clientiList.find(x => x.id === editingClienteId);
+        _orariCommerciali = [{ nome: c?.referente || '', giorni: {}, expanded: false }];
+        for (const d of _orariGiorni) _orariCommerciali[0].giorni[d] = Array.isArray(data[d]) ? data[d] : [];
+    }
+    if (_orariCommerciali.length === 0) {
+        const c = clientiList.find(x => x.id === editingClienteId);
+        _orariCommerciali = [{ nome: c?.referente || '', giorni: (() => { const g = {}; for (const d of _orariGiorni) g[d] = []; return g; })(), expanded: false }];
+    }
+    renderOrariCards();
+}
+
+function orariSummary(giorni) {
+    const active = _orariGiorni.filter(g => giorni[g] && giorni[g].length > 0);
+    if (active.length === 0) return 'Non configurato';
+    const groups = []; let cur = null;
+    for (const g of _orariGiorni) {
+        const slots = giorni[g] || [];
+        const key = slots.map(s => s.start + '-' + s.end).join(',');
+        if (slots.length === 0) { if (cur) { groups.push(cur); cur = null; } continue; }
+        if (cur && cur.key === key) { cur.days.push(g); }
+        else { if (cur) groups.push(cur); cur = { days: [g], key, slots }; }
+    }
+    if (cur) groups.push(cur);
+    return groups.map(gr => {
+        const dayStr = gr.days.length === 1 ? gr.days[0] : gr.days[0] + '-' + gr.days[gr.days.length - 1];
+        const timeStr = gr.slots.map(s => s.start + ' - ' + s.end).join(', ');
+        return dayStr + ' ' + timeStr;
+    }).join(' · ');
+}
+
+function renderOrariCards() {
+    const container = document.getElementById('edit-cliente-orari-cards');
+    if (!container) return;
+    let html = '';
+    _orariCommerciali.forEach((comm, ci) => {
+        const initials = comm.nome ? comm.nome.split(' ').map(w => w[0]).join('').toUpperCase().slice(0,2) : '?';
+        const summary = orariSummary(comm.giorni);
+        html += `<div class="border border-gray-200 rounded-lg overflow-hidden">`;
+        html += `<div onclick="toggleOrariExpand(${ci})" class="px-4 py-3 cursor-pointer hover:bg-gray-50 transition flex items-center gap-3">
+            <div style="width:36px;height:36px;border-radius:50%;background:#e5e7eb;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#374151;">${initials}</div>
+            <div class="flex-1 min-w-0">
+                <div class="text-sm font-semibold text-gray-800">${escHtml(comm.nome || 'Senza nome')}</div>
+                <div class="text-xs text-gray-500 truncate">${escHtml(summary)}</div>
+            </div>
+            <svg class="w-5 h-5 text-gray-400 transition-transform${comm.expanded ? ' rotate-90' : ''}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+        </div>`;
+        if (comm.expanded) {
+            html += `<div class="px-4 pb-4 border-t border-gray-100 pt-3">`;
+            // Nome editabile
+            html += `<div class="flex items-center gap-2 mb-3">
+                <input type="text" value="${escHtml(comm.nome)}" onchange="updateOrariNome(${ci},this.value)" placeholder="Nome commerciale"
+                    class="border border-gray-200 rounded-md px-3 py-1.5 text-sm flex-1" onclick="event.stopPropagation()">
+                ${_orariCommerciali.length > 1 ? `<button onclick="event.stopPropagation(); removeOrariCommerciale(${ci})" class="text-gray-400 hover:text-red-500 text-sm" title="Rimuovi commerciale">🗑</button>` : ''}
+            </div>`;
+            // Griglia giorni
+            html += `<div class="space-y-2">`;
+            for (const g of _orariGiorni) {
+                const slots = comm.giorni[g] || [];
+                const active = slots.length > 0;
+                html += `<div class="flex items-start gap-3 py-1.5 border-b border-gray-50">`;
+                html += `<label class="flex items-center gap-2 w-16 pt-1 cursor-pointer select-none">
+                    <input type="checkbox" ${active ? 'checked' : ''} onchange="toggleOrariGiorno(${ci},'${g}',this.checked)"
+                        class="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" onclick="event.stopPropagation()">
+                    <span class="text-sm font-semibold text-gray-700">${g}</span>
+                </label>`;
+                if (active) {
+                    html += `<div class="flex-1 space-y-2">`;
+                    slots.forEach((slot, si) => {
+                        html += `<div class="flex items-center gap-2">
+                            <span class="text-xs text-gray-500 w-10">Inizio</span>
+                            <input type="time" value="${slot.start || '09:00'}" onchange="updateOrariSlot(${ci},'${g}',${si},'start',this.value)"
+                                class="border border-gray-200 rounded-md px-2 py-1 text-sm" style="width:120px;" onclick="event.stopPropagation()">
+                            <span class="text-xs text-gray-500 w-8">Fine</span>
+                            <input type="time" value="${slot.end || '18:00'}" onchange="updateOrariSlot(${ci},'${g}',${si},'end',this.value)"
+                                class="border border-gray-200 rounded-md px-2 py-1 text-sm" style="width:120px;" onclick="event.stopPropagation()">
+                            <button onclick="event.stopPropagation(); addOrariSlot(${ci},'${g}')" class="text-gray-400 hover:text-blue-600 text-lg leading-none" title="Aggiungi fascia">+</button>
+                            ${slots.length > 1 ? `<button onclick="event.stopPropagation(); removeOrariSlot(${ci},'${g}',${si})" class="text-gray-400 hover:text-red-500 text-sm" title="Rimuovi">🗑</button>` : ''}
+                        </div>`;
+                    });
+                    html += `</div>`;
+                } else {
+                    html += `<span class="text-sm text-gray-400 pt-1">Non disponibile</span>`;
+                }
+                html += `</div>`;
+            }
+            html += `</div></div>`;
+        }
+        html += `</div>`;
+    });
+    container.innerHTML = html;
+}
+
+function toggleOrariExpand(ci) { _orariCommerciali[ci].expanded = !_orariCommerciali[ci].expanded; renderOrariCards(); }
+function updateOrariNome(ci, val) { _orariCommerciali[ci].nome = val; renderOrariCards(); }
+function toggleOrariGiorno(ci, g, on) { _orariCommerciali[ci].giorni[g] = on ? [{ start: '09:00', end: '18:00' }] : []; renderOrariCards(); }
+function updateOrariSlot(ci, g, si, field, val) { if (_orariCommerciali[ci].giorni[g]?.[si]) _orariCommerciali[ci].giorni[g][si][field] = val; }
+function addOrariSlot(ci, g) { _orariCommerciali[ci].giorni[g].push({ start: '09:00', end: '18:00' }); renderOrariCards(); }
+function removeOrariSlot(ci, g, si) { _orariCommerciali[ci].giorni[g].splice(si, 1); renderOrariCards(); }
+function addOrariCommerciale() {
+    const g = {}; for (const d of _orariGiorni) g[d] = [];
+    _orariCommerciali.push({ nome: '', giorni: g, expanded: true });
+    renderOrariCards();
+}
+function removeOrariCommerciale(ci) { _orariCommerciali.splice(ci, 1); renderOrariCards(); }
+
+function getOrariJSON() {
+    const out = _orariCommerciali.map(c => ({
+        nome: c.nome,
+        giorni: (() => { const g = {}; for (const d of _orariGiorni) { if (c.giorni[d]?.length > 0) g[d] = c.giorni[d]; } return g; })(),
+    })).filter(c => c.nome || Object.keys(c.giorni).length > 0);
+    return out.length > 0 ? JSON.stringify(out) : null;
 }
 
 // Quando l'utente cambia l'indirizzo, mostra un indicatore "Geocodifica al salvataggio"
@@ -4204,7 +4778,11 @@ async function loadClienteSuggestions() {
     if (!listEl || !editingClienteId) return;
     listEl.innerHTML = '<p class="text-xs text-gray-400">Caricamento…</p>';
     try {
-        const resp = await fetch(`${API_BASE}/clienti/${encodeURIComponent(editingClienteId)}/video-suggestions?limit=5`);
+        const _params = new URLSearchParams({ limit: '5' });
+        if (document.getElementById('sugg-ignora-raggio')?.checked) _params.set('ignoraRaggio', '1');
+        if (document.getElementById('sugg-ignora-usp')?.checked) _params.set('ignoraUsp', '1');
+        if (document.getElementById('sugg-escludi-attore')?.checked) _params.set('escludiAttore', '1');
+        const resp = await fetch(`${API_BASE}/clienti/${encodeURIComponent(editingClienteId)}/video-suggestions?${_params}`);
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
             listEl.innerHTML = `<p class="text-xs text-gray-500">${escHtml(err.error || 'Errore')}</p>`;
@@ -4314,7 +4892,7 @@ function initCampaignsDateRange() {
     const since = document.getElementById('campaigns-since');
     const until = document.getElementById('campaigns-until');
     if (since.value && until.value) return;
-    setCampaignsPreset(30);
+    setCampaignsPreset(7);
 }
 
 function setCampaignsPreset(preset) {
@@ -4484,14 +5062,48 @@ async function drillToAds(adsetId, adsetNameOpt) {
     await reloadCurrentMetaLevel();
 }
 
+let metaSortCol = null;
+let metaSortDir = 'asc';
+
+function sortMetaItems(items, col, dir) {
+    const mult = dir === 'asc' ? 1 : -1;
+    return items.slice().sort((a, b) => {
+        let va, vb;
+        switch (col) {
+            case 'name': va = (a.name || '').toLowerCase(); vb = (b.name || '').toLowerCase(); return va < vb ? -1 * mult : va > vb ? 1 * mult : 0;
+            case 'budget': va = a.dailyBudget || 0; vb = b.dailyBudget || 0; break;
+            case 'spend': va = a.spend || 0; vb = b.spend || 0; break;
+            case 'clicks': va = a.clicks || 0; vb = b.clicks || 0; break;
+            case 'ctr': va = parseFloat(a.ctr) || 0; vb = parseFloat(b.ctr) || 0; break;
+            case 'leads': va = a.leads || 0; vb = b.leads || 0; break;
+            case 'cpl': va = a.leads > 0 ? a.spend / a.leads : 1e9; vb = b.leads > 0 ? b.spend / b.leads : 1e9; break;
+            default: return 0;
+        }
+        return (va - vb) * mult;
+    });
+}
+
+function toggleMetaSort(col) {
+    if (metaSortCol === col) { metaSortDir = metaSortDir === 'asc' ? 'desc' : 'asc'; }
+    else { metaSortCol = col; metaSortDir = 'asc'; }
+    renderCurrentMetaLevel();
+}
+
+function sortIndicator(col) {
+    if (metaSortCol !== col) return '<span class="text-gray-300 ml-1">⇅</span>';
+    return metaSortDir === 'asc' ? '<span class="text-blue-600 ml-1">▲</span>' : '<span class="text-blue-600 ml-1">▼</span>';
+}
+
 // Render del livello corrente usando metaData + filtro "solo attive"
 function renderCurrentMetaLevel() {
     renderBreadcrumb();
     const listEl = document.getElementById('campaigns-list');
     const currency = metaData.currency;
     const onlyActive = document.getElementById('campaigns-only-active')?.checked;
+    const onlyEdilflow = document.getElementById('campaigns-only-edilflow')?.checked;
     let items = metaData.items || [];
     if (onlyActive) items = items.filter(x => x.status === 'ACTIVE');
+    if (onlyEdilflow && metaLevel === 'campaigns') items = items.filter(x => /edilflow/i.test(x.name));
 
     if (!items.length) {
         const empty = onlyActive ? 'Nessun elemento attivo nel periodo selezionato.' : 'Nessun dato nel periodo selezionato.';
@@ -4505,20 +5117,20 @@ function renderCurrentMetaLevel() {
 
     const showBudget    = metaLevel !== 'ads';
     const showThumbnail = metaLevel === 'ads';
-    const showLibrary   = metaLevel === 'campaigns'
-        || (metaLevel === 'ads' && metaContext.campaignLibraryStatus && metaContext.campaignLibraryStatus !== 'ignored');
+    const thCls = 'py-2.5 px-3 font-medium text-gray-600 cursor-pointer select-none hover:text-blue-600';
     const colsHeader = `
         <th class="py-2.5 px-3 font-medium text-gray-600 w-16">Stato</th>
         ${showThumbnail ? '<th class="py-2.5 px-3 font-medium text-gray-600 w-20">Anteprima</th>' : ''}
-        <th class="py-2.5 px-3 font-medium text-gray-600">Nome</th>
-        ${showBudget ? '<th class="py-2.5 px-3 font-medium text-gray-600 text-right">Budget/g</th>' : ''}
-        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Speso</th>
-        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Click</th>
-        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">CTR</th>
-        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">Risultati</th>
-        <th class="py-2.5 px-3 font-medium text-gray-600 text-right">CPL</th>
-        ${showLibrary ? '<th class="py-2.5 px-3 font-medium text-gray-600 text-right">Libreria</th>' : ''}
+        <th class="${thCls} text-left" onclick="toggleMetaSort('name')">Nome${sortIndicator('name')}</th>
+        ${showBudget ? `<th class="${thCls} text-right" onclick="toggleMetaSort('budget')">Budget/g${sortIndicator('budget')}</th>` : ''}
+        <th class="${thCls} text-right" onclick="toggleMetaSort('spend')">Speso${sortIndicator('spend')}</th>
+        <th class="${thCls} text-right" onclick="toggleMetaSort('clicks')">Click${sortIndicator('clicks')}</th>
+        <th class="${thCls} text-right" onclick="toggleMetaSort('ctr')">CTR${sortIndicator('ctr')}</th>
+        <th class="${thCls} text-right" onclick="toggleMetaSort('leads')">Risultati${sortIndicator('leads')}</th>
+        <th class="${thCls} text-right" onclick="toggleMetaSort('cpl')">CPL${sortIndicator('cpl')}</th>
     `;
+
+    if (metaSortCol) items = sortMetaItems(items, metaSortCol, metaSortDir);
 
     const rows = items.map(item => {
         const active = item.status === 'ACTIVE';
@@ -4538,50 +5150,11 @@ function renderCurrentMetaLevel() {
             nameClass += ' cursor-pointer hover:text-blue-700';
         }
 
-        // Badge libreria + bottoni stato solo a livello campagne
         let libraryBadge = '';
-        let libraryActions = '';
         let rowOpacity = '';
-        if (metaLevel === 'campaigns' && item.libraryStatus) {
-            const btnActive   = 'px-2 py-0.5 text-[11px] font-medium rounded border transition cursor-pointer';
-            const btnDisabled = 'px-2 py-0.5 text-[11px] font-medium rounded border transition cursor-not-allowed opacity-60';
-            const cid = escHtml(item.id);
-            if (item.libraryStatus === 'pending') {
-                // Sincronizza: drilla dentro la campagna. Solo ID inline, nome via metaData
-                // (per evitare problemi con apostrofi/quote nei nomi campagna).
-                libraryActions = `
-                    <button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); drillToAdsets('${cid}')">Sincronizza</button>
-                    <button class="${btnActive} text-gray-700 border-gray-300 bg-white hover:bg-gray-100 ml-1" onclick="event.stopPropagation(); setCampaignDecision('${cid}','ignored')">Ignora</button>`;
-            } else if (item.libraryStatus === 'linked') {
-                const vname = item.libraryVideoName ? escHtml(item.libraryVideoName) : 'libreria';
-                libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-green-50 text-green-700 border border-green-200 rounded" title="Sincronizzata a: ${vname}">✓ Sincronizzata: ${vname}</span>`;
-                // Scollega: riporta la campagna a pending (libera il video, l'utente puo' ricollegare)
-                libraryActions = `<button class="${btnActive} text-gray-700 border-gray-300 bg-white hover:bg-gray-50" onclick="event.stopPropagation(); confirmScollegaCampagna('${cid}','${escHtml(vname).replace(/'/g,'&#39;')}')">Scollega</button>`;
-            } else if (item.libraryStatus === 'ignored') {
-                libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 rounded">⊘ Ignorata</span>`;
-                rowOpacity = ' opacity-60';
-                // Collega su una ignorata = riprendi -> torna a pending
-                libraryActions = `<button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); setCampaignDecision('${cid}','pending')">Sincronizza</button>`;
-            }
-        }
-
-        // A livello ADS: "Scegli come principale" o badge "Principale"
-        // a seconda dello stato della campagna parent (memorizzato in metaContext).
-        if (metaLevel === 'ads' && metaContext.campaignLibraryStatus) {
-            const btnActive = 'px-2 py-0.5 text-[11px] font-medium rounded border transition cursor-pointer';
-            const aid = escHtml(item.id);
-            const vid = item.videoId ? escHtml(item.videoId) : '';
-            if (metaContext.campaignLibraryStatus === 'pending') {
-                libraryActions = vid
-                    ? `<button class="${btnActive} text-blue-700 border-blue-300 bg-white hover:bg-blue-50" onclick="event.stopPropagation(); openPrincipalChoiceModal('${escHtml(metaContext.campaignId)}','${vid}','${aid}')" title="Scegli questo ad come video principale della campagna">⊙ Scegli come principale</button>`
-                    : `<span class="text-xs text-gray-400" title="Questo ad non ha un video associato">—</span>`;
-            } else if (metaContext.campaignLibraryStatus === 'linked') {
-                if (metaContext.campaignPrincipalFbAdId === item.id) {
-                    libraryActions = `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium bg-green-50 text-green-700 border border-green-200 rounded">★ Principale</span>`;
-                } else {
-                    libraryActions = `<span class="text-xs text-gray-300">—</span>`;
-                }
-            }
+        if (metaLevel === 'campaigns' && item.libraryStatus === 'ignored') {
+            libraryBadge = `<span class="inline-flex items-center gap-1 ml-2 px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 text-gray-500 border border-gray-200 rounded">⊘ Ignorata</span>`;
+            rowOpacity = ' opacity-60';
         }
 
         return `
@@ -4602,9 +5175,8 @@ function renderCurrentMetaLevel() {
                     : `<div class="w-14 h-14 bg-gray-100 rounded flex items-center justify-center text-gray-400 text-[10px]">—</div>`
                 }
             </td>` : ''}
-            <td class="py-3 px-3">
-                <p class="${nameClass} truncate max-w-md" title="${escHtml(item.name)}">${escHtml(item.name)}</p>
-                ${libraryBadge ? `<p class="mt-0.5">${libraryBadge}</p>` : ''}
+            <td class="py-3 px-3 text-left">
+                <p class="${nameClass} truncate max-w-md" title="${escHtml(item.name)}">${item.libraryStatus === 'pending' ? '<span class="inline-block w-2 h-2 rounded-full bg-red-500 mr-1.5" title="Non sincronizzata"></span>' : ''}${escHtml(item.name)}</p>
                 ${issue ? `<p class="text-xs text-yellow-700 mt-0.5">⚠ ${escHtml(item.effectiveStatus)}</p>` : ''}
             </td>
             ${showBudget ? `<td class="py-3 px-3 text-right text-gray-700">${fmtMoney(item.dailyBudget)}</td>` : ''}
@@ -4613,23 +5185,40 @@ function renderCurrentMetaLevel() {
             <td class="py-3 px-3 text-right text-gray-700">${fmtPct(item.ctr)}</td>
             <td class="py-3 px-3 text-right font-semibold text-gray-900">${fmtNum(item.leads)}</td>
             <td class="py-3 px-3 text-right text-gray-700">${item.leads > 0 ? fmtMoney(item.spend / item.leads) : '—'}</td>
-            ${showLibrary ? `<td class="py-3 px-3 text-right whitespace-nowrap">${libraryActions}</td>` : ''}
         </tr>`;
     }).join('');
 
     const levelLabel = { campaigns: 'campagne', adsets: 'ad set', ads: 'annunci' }[metaLevel];
     const total = (metaData.items || []).length;
     const filterNote = onlyActive ? ` di ${total}` : '';
+    // Totals row
+    const totSpend = items.reduce((s, i) => s + (i.spend || 0), 0);
+    const totClicks = items.reduce((s, i) => s + (i.clicks || 0), 0);
+    const totLeads = items.reduce((s, i) => s + (i.leads || 0), 0);
+    const avgCtr = totClicks > 0 && items.reduce((s, i) => s + (i.spend || 0), 0) > 0
+        ? items.reduce((s, i) => s + (parseFloat(i.ctr) || 0), 0) / items.filter(i => parseFloat(i.ctr) > 0).length : 0;
+    const totCpl = totLeads > 0 ? totSpend / totLeads : 0;
+    const totBudget = showBudget ? items.reduce((s, i) => s + (i.dailyBudget || 0), 0) : 0;
+    const totalsRow = `<tr class="bg-gray-50 font-semibold border-t-2 border-gray-300">
+        <td class="py-2.5 px-3"></td>
+        ${showThumbnail ? '<td class="py-2.5 px-3"></td>' : ''}
+        <td class="py-2.5 px-3 text-left text-gray-700">Totale</td>
+        ${showBudget ? `<td class="py-2.5 px-3 text-right text-gray-700">${fmtMoney(totBudget)}</td>` : ''}
+        <td class="py-2.5 px-3 text-right text-gray-700">${fmtMoney(totSpend)}</td>
+        <td class="py-2.5 px-3 text-right text-gray-700">${fmtNum(totClicks)}</td>
+        <td class="py-2.5 px-3 text-right text-gray-700">${avgCtr > 0 ? fmtPct(avgCtr) : '—'}</td>
+        <td class="py-2.5 px-3 text-right text-gray-900">${fmtNum(totLeads)}</td>
+        <td class="py-2.5 px-3 text-right text-gray-700">${totCpl > 0 ? fmtMoney(totCpl) : '—'}</td>
+    </tr>`;
+
     listEl.innerHTML = `
-        <div class="overflow-x-auto border border-gray-200 rounded-lg">
+        <div class="border border-gray-200 rounded-lg overflow-hidden" style="max-height:60vh;overflow-y:auto">
             <table class="w-full text-sm">
-                <thead class="bg-gray-50 border-b border-gray-200"><tr class="text-left">${colsHeader}</tr></thead>
+                <thead class="bg-gray-50 border-b border-gray-200 sticky top-0 z-10"><tr class="text-left">${colsHeader}</tr></thead>
                 <tbody class="divide-y divide-gray-100">${rows}</tbody>
+                <tfoot class="sticky bottom-0 z-10">${totalsRow}</tfoot>
             </table>
         </div>
-        <p class="text-xs text-gray-400 mt-2 text-center">
-            ${items.length}${filterNote} ${escHtml(levelLabel)} · valuta ${escHtml(currency)} · "Risultati" = contatti dal modulo Lead Ads · Sola lettura
-        </p>
     `;
 }
 
@@ -4681,12 +5270,22 @@ function openPrincipalChoiceModal(fbCampaignId, fbVideoId, fbAdId) {
     openModal('modal-principal-choice-overlay');
 }
 
-function choicePrincipalAnalyze() {
+async function openPrincipalChoiceModalAssociateOnly(fbCampaignId, fbAdId) {
+    _principalCtx = { fbCampaignId, fbVideoId: null, fbAdId };
+    choicePrincipalAssociate();
+}
+
+async function choicePrincipalAnalyze() {
     closeModal('modal-principal-choice-overlay');
     if (!_principalCtx) return;
     const { fbCampaignId, fbVideoId, fbAdId } = _principalCtx;
     _principalCtx = null;
-    setPrincipalAd(fbCampaignId, fbVideoId, fbAdId);
+    showSyncOverlay('Scaricamento e analisi del video da Facebook…');
+    try {
+        await doSyncCampaign(fbCampaignId, fbVideoId, fbAdId, false);
+    } finally {
+        hideSyncOverlay();
+    }
 }
 
 async function choicePrincipalAssociate() {
@@ -4761,6 +5360,14 @@ async function selectAssociateVideo(videoId) {
     }
 }
 
+function showSyncOverlay(text) {
+    document.getElementById('sync-overlay-text').textContent = text || 'Sincronizzazione in corso…';
+    openModal('sync-overlay');
+}
+function hideSyncOverlay() {
+    closeModal('sync-overlay');
+}
+
 // Sceglie un ad come "principale" della campagna. Pipeline backend:
 // metaFbVideoId match → download MP4 → dedup 3-layer (fingerprint/audio/face)
 //   ├ confidence ALTA → linka auto
@@ -4769,19 +5376,11 @@ async function selectAssociateVideo(videoId) {
 async function setPrincipalAd(fbCampaignId, fbVideoId, fbAdId) {
     if (!fbCampaignId || !fbVideoId || !fbAdId) return;
 
-    // Loading state sul bottone cliccato (l'intera pipeline può durare 10-30s)
-    const btn = event?.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null;
-    let originalText = '';
-    if (btn) {
-        originalText = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = 'Sincronizzazione…';
-    }
-
+    showSyncOverlay('Scaricamento e analisi del video da Facebook…');
     try {
         await doSyncCampaign(fbCampaignId, fbVideoId, fbAdId, /* skipDedup */ false);
     } finally {
-        if (btn) { btn.disabled = false; btn.textContent = originalText; }
+        hideSyncOverlay();
     }
 }
 
@@ -4794,6 +5393,7 @@ async function doSyncCampaign(fbCampaignId, fbVideoId, fbAdId, skipDedup) {
 
     // 409 = match trovato, mostra modal di confronto e attendi decisione utente
     if (resp.status === 409) {
+        hideSyncOverlay();
         const data = await resp.json();
         const decision = await showDedupModal({
             fbCampaignId, fbVideoId, fbAdId,
@@ -4817,7 +5417,7 @@ async function doSyncCampaign(fbCampaignId, fbVideoId, fbAdId, skipDedup) {
             }
             applySyncSuccess(await r2.json(), 'manualConfirm');
         } else if (decision === 'reject') {
-            // Forza import nuovo
+            showSyncOverlay('Importazione nuovo video…');
             await doSyncCampaign(fbCampaignId, fbVideoId, fbAdId, /* skipDedup */ true);
         }
         // decision === 'cancel' -> niente
@@ -4960,6 +5560,8 @@ function sortVideosByKpi(videos, mode) {
 
 function sortClientiByKpi(clienti, mode) {
     if (!mode || mode === 'default') return clienti;
+    if (mode === 'name_asc') return clienti.slice().sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
+    if (mode === 'name_desc') return clienti.slice().sort((a, b) => (b.nome || '').localeCompare(a.nome || ''));
     const getter = {
         spend_desc:  c => clientiKpisMap[c.id]?.spend ?? null,
         spend_asc:   c => clientiKpisMap[c.id]?.spend ?? null,
@@ -5213,7 +5815,7 @@ async function openAdPreview(videoId, thumbnailUrl, name, preFetchedSourceUrl = 
         videoEl.play().catch(() => {});
         if (preFetchedPermalink) {
             const fullUrl = preFetchedPermalink.startsWith('http') ? preFetchedPermalink : 'https://www.facebook.com' + preFetchedPermalink;
-            metaEl.innerHTML = `<a href="${escHtml(fullUrl)}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">Apri su Facebook ↗</a>`;
+            metaEl.innerHTML = '';
         }
         return;
     }
@@ -5289,11 +5891,18 @@ async function saveClienteEdit() {
     if (!editingClienteId) return;
     const nome              = document.getElementById('edit-cliente-nome').value.trim();
     const referente         = document.getElementById('edit-cliente-referente').value.trim();
+    const projectManager    = document.getElementById('edit-cliente-pm').value;
     const indirizzo         = document.getElementById('edit-cliente-indirizzo').value.trim();
     const raggioRaw         = document.getElementById('edit-cliente-raggio').value.trim();
     const budgetRaw         = document.getElementById('edit-cliente-budget').value.trim();
     const raggioKm          = raggioRaw === '' ? null : parseInt(raggioRaw, 10);
     const budgetGiornaliero = budgetRaw === '' ? null : parseFloat(budgetRaw);
+    const setter            = document.getElementById('edit-cliente-setter').value;
+    const obiettivoRaw      = document.getElementById('edit-cliente-obiettivo-app').value.trim();
+    const obiettivoAppuntamenti = obiettivoRaw === '' ? null : parseInt(obiettivoRaw, 10);
+    const orariAppuntamenti    = getOrariJSON();
+    const durataAppuntamenti   = document.getElementById('edit-cliente-durata-app').value;
+    const distanzaAppuntamenti = document.getElementById('edit-cliente-distanza-app').value;
 
     if (!nome) { showError('error-edit-cliente', 'Il nome cliente è obbligatorio.'); return; }
     if (raggioRaw !== '' && (isNaN(raggioKm) || raggioKm < 1)) { showError('error-edit-cliente', 'Raggio non valido.'); return; }
@@ -5309,9 +5918,16 @@ async function saveClienteEdit() {
         const body = {
             nome,
             referente: referente || null,
+            projectManager: projectManager || null,
             indirizzo: indirizzo || null,
             raggioKm, budgetGiornaliero,
+            setter: setter || null,
+            obiettivoAppuntamenti,
+            orariAppuntamenti: orariAppuntamenti || null,
+            durataAppuntamenti: durataAppuntamenti || null,
+            distanzaAppuntamenti: distanzaAppuntamenti || null,
             uspIds: [...editingClienteUspIds],
+            zoneOperative: _zoneOperative.length > 0 ? _zoneOperative : null,
         };
         if (_addressPickedLatLng) {
             body.latitude  = _addressPickedLatLng.lat;
@@ -5331,7 +5947,8 @@ async function saveClienteEdit() {
         clienteFormDirty = false;   // salvato, niente piu' modifiche pending
         await loadClienti();
         // Ridisegna la mappa con la lat/lng eventualmente aggiornata dal backend
-        renderClienteMap(updated.latitude, updated.longitude, updated.raggioKm || 30, updated.indirizzo);
+        initZoneOperative(updated.zoneOperative);
+        renderClienteMap(updated.latitude, updated.longitude, updated.raggioKm, updated.indirizzo);
         document.getElementById('edit-cliente-geo-status').textContent = '';
         // Feedback rapido sul bottone, ma resto sulla pagina
         btn.classList.remove('bg-blue-600','hover:bg-blue-700');

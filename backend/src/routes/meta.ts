@@ -192,8 +192,8 @@ router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Respo
         select: { fbCampaignId: true, status: true, videoId: true, principalFbAdId: true, video: { select: { name: true } } },
       });
       const existingByCampaignId = new Map(existingLinks.map(l => [l.fbCampaignId, l]));
-      const toCreate = campaigns
-        .filter(c => !existingByCampaignId.has(c.id))
+      const toCreate = clientCampaigns
+        .filter(c => !existingByCampaignId.has(c.id) && /edilflow/i.test(c.name || ""))
         .map(c => ({
           fbCampaignId: c.id,
           fbCampaignName: c.name || "",

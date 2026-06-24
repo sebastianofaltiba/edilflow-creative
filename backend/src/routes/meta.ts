@@ -36,26 +36,33 @@ async function getAdvideosMap(adAccountId: string, token: string): Promise<Map<s
   const cached = advideosCache.get(adAccountId);
   if (cached && Date.now() - cached.fetchedAt < ADVIDEOS_TTL_MS) return cached.byId;
 
-  const fields = "id,source,title,picture,permalink_url";
-  const url = `https://graph.facebook.com/${GRAPH_VERSION}/${adAccountId}/advideos?fields=${encodeURIComponent(fields)}&limit=200&access_token=${encodeURIComponent(token)}`;
-  const res = await fetch(url);
-  const json: any = await res.json();
-  if (!res.ok || json.error) {
-    // Non lanciare: l'arricchimento è best-effort. Restituisce mappa vuota.
-    console.warn("advideos fetch failed:", json?.error?.message || res.status);
-    const empty = new Map<string, AdVideoInfo>();
-    advideosCache.set(adAccountId, { fetchedAt: Date.now(), byId: empty });
-    return empty;
-  }
   const byId = new Map<string, AdVideoInfo>();
-  for (const v of (json.data || []) as any[]) {
-    byId.set(v.id, {
-      source: v.source || null,
-      picture: v.picture || null,
-      permalinkUrl: v.permalink_url || null,
-      title: v.title || null,
-    });
+  const fields = "id,source,title,picture,permalink_url";
+  let url: string | null = `https://graph.facebook.com/${GRAPH_VERSION}/${adAccountId}/advideos?fields=${encodeURIComponent(fields)}&limit=50&access_token=${encodeURIComponent(token)}`;
+
+  while (url) {
+    const res = await fetch(url);
+    const json: any = await res.json();
+    if (!res.ok || json.error) {
+      console.warn("advideos fetch failed:", json?.error?.message || res.status);
+      if (byId.size === 0) {
+        const empty = new Map<string, AdVideoInfo>();
+        advideosCache.set(adAccountId, { fetchedAt: Date.now(), byId: empty });
+        return empty;
+      }
+      break;
+    }
+    for (const v of (json.data || []) as any[]) {
+      byId.set(v.id, {
+        source: v.source || null,
+        picture: v.picture || null,
+        permalinkUrl: v.permalink_url || null,
+        title: v.title || null,
+      });
+    }
+    url = json.paging?.next || null;
   }
+
   advideosCache.set(adAccountId, { fetchedAt: Date.now(), byId });
   return byId;
 }
@@ -177,7 +184,9 @@ router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Respo
     // Allega libraryStatus / libraryVideoId / libraryVideoName a ogni campagna nella risposta.
     const client = await prisma.client.findUnique({ where: { metaAdAccountId: adAccountId } });
     if (client) {
-      const fbCampaignIds = campaigns.map(c => c.id);
+      const prefix = client.metaCampaignPrefix;
+      const clientCampaigns = prefix ? campaigns.filter(c => c.name?.startsWith(prefix)) : campaigns;
+      const fbCampaignIds = clientCampaigns.map(c => c.id);
       const existingLinks = await prisma.metaCampaignLink.findMany({
         where: { fbCampaignId: { in: fbCampaignIds } },
         select: { fbCampaignId: true, status: true, videoId: true, principalFbAdId: true, video: { select: { name: true } } },
@@ -194,8 +203,21 @@ router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Respo
       if (toCreate.length) {
         await prisma.metaCampaignLink.createMany({ data: toCreate, skipDuplicates: true });
       }
+      // Aggiorna fbActive per tutte le campagne esistenti
+      const fbActiveUpdates = campaigns.map(c => ({
+        fbCampaignId: c.id,
+        active: c.status === "ACTIVE",
+      }));
+      for (const upd of fbActiveUpdates) {
+        if (existingByCampaignId.has(upd.fbCampaignId)) {
+          await prisma.metaCampaignLink.update({
+            where: { fbCampaignId: upd.fbCampaignId },
+            data: { fbActive: upd.active },
+          });
+        }
+      }
       // Allega lo stato a ogni campagna (i nuovi appena creati saranno "pending")
-      for (const c of campaigns) {
+      for (const c of clientCampaigns) {
         const link = existingByCampaignId.get(c.id);
         (c as any).libraryStatus      = link?.status || "pending";
         (c as any).libraryVideoId     = link?.videoId || null;
@@ -204,7 +226,8 @@ router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Respo
       }
     }
 
-    res.json({ currency, campaigns });
+    const responseCampaigns = client?.metaCampaignPrefix ? campaigns.filter(c => c.name?.startsWith(client.metaCampaignPrefix!)) : campaigns;
+    res.json({ currency, campaigns: responseCampaigns });
   } catch (e) {
     console.error("Meta campaigns error:", e);
     res.status(500).json({ error: "Errore nella chiamata a Facebook Graph API" });
@@ -316,7 +339,7 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
     // il video sorgente VERO sta in object_story_spec.video_data.video_id, quello
     // SI compare in /advideos con source MP4 riproducibile.
     // campaign_id sull'adset ci serve per popolare MetaAdLink.fbCampaignId
-    const fields = `campaign_id,ads.limit(100){id,name,status,effective_status,creative{thumbnail_url,video_id,image_url,object_story_spec{video_data{video_id}}},insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
+    const fields = `campaign_id,ads.limit(100){id,name,status,effective_status,creative{thumbnail_url,video_id,image_url,object_story_spec{video_data{video_id}},asset_feed_spec{videos}},insights.time_range(${timeRange}){clicks,ctr,spend,actions}}`;
     const url = `https://graph.facebook.com/${GRAPH_VERSION}/${adsetId}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`;
 
     const fbRes = await fetch(url);
@@ -340,11 +363,13 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
       // Fallback: creative.video_id (spesso e' il Reel pubblicato, no source)
       const storyVideoId: string | null = a.creative?.object_story_spec?.video_data?.video_id || null;
       const creativeVideoId: string | null = a.creative?.video_id || null;
-      const videoId = storyVideoId || creativeVideoId;
+      const assetFeedVideoId: string | null = a.creative?.asset_feed_spec?.videos?.[0]?.video_id || null;
+      const videoId = storyVideoId || creativeVideoId || assetFeedVideoId;
 
-      // Cerca la source: prima sull'ID sorgente, poi sul creative video_id
+      // Cerca la source: prima sull'ID sorgente, poi sul creative video_id, poi sull'asset_feed_spec
       let advideoInfo = storyVideoId ? advideosMap.get(storyVideoId) : null;
       if (!advideoInfo && creativeVideoId) advideoInfo = advideosMap.get(creativeVideoId);
+      if (!advideoInfo && assetFeedVideoId) advideoInfo = advideosMap.get(assetFeedVideoId);
 
       return {
         id: a.id,
@@ -890,7 +915,7 @@ router.get("/clienti-kpis", async (req: Request, res: Response): Promise<void> =
 
   try {
     const links = await prisma.metaCampaignLink.findMany({
-      where: { status: "linked", videoId: { not: null } },
+      where: { status: { not: "ignored" } },
       include: {
         client: { select: { id: true, name: true, metaAdAccountId: true } },
         video:  { select: { id: true, name: true } },
@@ -920,7 +945,7 @@ router.get("/clienti-kpis", async (req: Request, res: Response): Promise<void> =
 
     for (const link of links) {
       const accId = link.client.metaAdAccountId;
-      if (!accId || !link.videoId || !link.video) continue;
+      if (!accId) continue;
       const ins = insightsByAccount.get(accId)?.get(link.fbCampaignId);
       const spend = ins?.spend ?? 0;
       const clicks = ins?.clicks ?? 0;
@@ -935,12 +960,14 @@ router.get("/clienti-kpis", async (req: Request, res: Response): Promise<void> =
       c.spend += spend; c.clicks += clicks; c.impressions += imps; c.leads += leads;
       c.campaignCount += 1;
 
-      const v = c.videosMap.get(link.videoId) || {
-        id: link.video.id, name: link.video.name,
-        spend: 0, clicks: 0, impressions: 0, leads: 0,
-      };
-      v.spend += spend; v.clicks += clicks; v.impressions += imps; v.leads += leads;
-      c.videosMap.set(link.videoId, v);
+      if (link.videoId && link.video) {
+        const v = c.videosMap.get(link.videoId) || {
+          id: link.video.id, name: link.video.name,
+          spend: 0, clicks: 0, impressions: 0, leads: 0,
+        };
+        v.spend += spend; v.clicks += clicks; v.impressions += imps; v.leads += leads;
+        c.videosMap.set(link.videoId, v);
+      }
       byCliente.set(link.clientId, c);
     }
 

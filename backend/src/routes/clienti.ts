@@ -29,18 +29,44 @@ async function geocodeAddress(address: string): Promise<{ lat: number; lon: numb
   }
 }
 
+async function geocodeZoneOperative(zones: any): Promise<string | null> {
+  const arr = typeof zones === "string" ? JSON.parse(zones) : zones;
+  if (!Array.isArray(arr) || arr.length === 0) return null;
+  const result = [];
+  for (const z of arr) {
+    if (z.tipo === "raggio" && z.indirizzo && (z.lat == null || z.lon == null)) {
+      const geo = await geocodeAddress(z.indirizzo);
+      result.push({ ...z, lat: geo?.lat ?? null, lon: geo?.lon ?? null });
+    } else if ((z.tipo === "provincia" || z.tipo === "citta") && z.nome && (z.lat == null || z.lon == null)) {
+      const geo = await geocodeAddress(z.nome);
+      result.push({ ...z, lat: geo?.lat ?? null, lon: geo?.lon ?? null });
+    } else {
+      result.push(z);
+    }
+  }
+  return JSON.stringify(result);
+}
+
 function serializeClient(c: any, pendingCount?: number) {
   return {
     id: c.id,
     nome: c.name,
     referente: c.referente,
+    projectManager: c.projectManager,
     indirizzo: c.indirizzo,
     raggioKm: c.raggioKm,
     budgetGiornaliero: c.budgetGiornaliero,
+    setter: c.setter,
+    obiettivoAppuntamenti: c.obiettivoAppuntamenti,
+    orariAppuntamenti: c.orariAppuntamenti,
+    durataAppuntamenti: c.durataAppuntamenti,
+    distanzaAppuntamenti: c.distanzaAppuntamenti,
+    zoneOperative: c.zoneOperative ? JSON.parse(c.zoneOperative) : null,
     latitude: c.latitude,
     longitude: c.longitude,
     metaAdAccountId: c.metaAdAccountId,
     metaAdAccountName: c.metaAdAccountName,
+    metaCampaignPrefix: c.metaCampaignPrefix,
     usps: Array.isArray(c.usps) ? c.usps.map((u: any) => ({ id: u.id, label: u.label })) : [],
     pendingCampaignsCount: pendingCount,
     createdAt: c.createdAt,
@@ -94,21 +120,28 @@ router.get("/", async (_req: Request, res: Response) => {
 // POST /api/clienti
 router.post("/", async (req: Request, res: Response): Promise<void> => {
   try {
-    const { nome, referente, indirizzo, raggioKm, budgetGiornaliero } = req.body;
+    const { nome, referente, projectManager, indirizzo, raggioKm, budgetGiornaliero, setter, obiettivoAppuntamenti, orariAppuntamenti, durataAppuntamenti, distanzaAppuntamenti, zoneOperative } = req.body;
     if (!nome || typeof nome !== "string" || !nome.trim()) {
       res.status(400).json({ error: "Il campo nome è obbligatorio" });
       return;
     }
     const indir = indirizzo?.trim() || null;
-    // Geocoding al create se c'e' un indirizzo
     const geo = indir ? await geocodeAddress(indir) : null;
+    const geocodedZone = zoneOperative ? await geocodeZoneOperative(zoneOperative) : null;
     const c = await prisma.client.create({
       data: {
         name: nome.trim(),
         referente: referente?.trim() || null,
+        projectManager: projectManager?.trim() || null,
         indirizzo: indir,
         raggioKm:          raggioKm          != null ? Number(raggioKm)          : 30,
         budgetGiornaliero: budgetGiornaliero != null ? Number(budgetGiornaliero) : null,
+        setter: setter?.trim() || null,
+        obiettivoAppuntamenti: obiettivoAppuntamenti != null ? Number(obiettivoAppuntamenti) : null,
+        orariAppuntamenti: orariAppuntamenti?.trim() || null,
+        durataAppuntamenti: durataAppuntamenti?.trim() || null,
+        distanzaAppuntamenti: distanzaAppuntamenti?.trim() || null,
+        zoneOperative: geocodedZone,
         latitude:  geo?.lat ?? null,
         longitude: geo?.lon ?? null,
       },
@@ -124,7 +157,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
 router.put("/:id", async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { nome, referente, indirizzo, raggioKm, budgetGiornaliero, metaAdAccountId, metaAdAccountName, latitude, longitude, uspIds } = req.body;
+    const { nome, referente, projectManager, indirizzo, raggioKm, budgetGiornaliero, metaAdAccountId, metaAdAccountName, metaCampaignPrefix, latitude, longitude, uspIds, setter, obiettivoAppuntamenti, orariAppuntamenti, durataAppuntamenti, distanzaAppuntamenti, zoneOperative } = req.body;
 
     const existing = await prisma.client.findUnique({ where: { id } });
     if (!existing) {
@@ -159,13 +192,21 @@ router.put("/:id", async (req: Request, res: Response): Promise<void> => {
       data: {
         name:               nome?.trim()      || existing.name,
         referente:          referente         !== undefined ? (referente?.trim() || null) : existing.referente,
+        projectManager:     projectManager    !== undefined ? (projectManager?.trim() || null) : existing.projectManager,
         indirizzo:          newIndirizzo,
         raggioKm:           raggioKm          !== undefined ? (raggioKm          == null ? null : Number(raggioKm))          : existing.raggioKm,
         budgetGiornaliero:  budgetGiornaliero !== undefined ? (budgetGiornaliero == null ? null : Number(budgetGiornaliero)) : existing.budgetGiornaliero,
         latitude:  lat,
         longitude: lon,
+        setter:             setter            !== undefined ? (setter?.trim()    || null) : existing.setter,
+        obiettivoAppuntamenti: obiettivoAppuntamenti !== undefined ? (obiettivoAppuntamenti == null ? null : Number(obiettivoAppuntamenti)) : existing.obiettivoAppuntamenti,
+        orariAppuntamenti:  orariAppuntamenti !== undefined ? (orariAppuntamenti?.trim() || null) : existing.orariAppuntamenti,
+        durataAppuntamenti: durataAppuntamenti !== undefined ? (durataAppuntamenti?.trim() || null) : existing.durataAppuntamenti,
+        distanzaAppuntamenti: distanzaAppuntamenti !== undefined ? (distanzaAppuntamenti?.trim() || null) : existing.distanzaAppuntamenti,
+        zoneOperative:      zoneOperative      !== undefined ? (zoneOperative ? await geocodeZoneOperative(zoneOperative) : null) : existing.zoneOperative,
         metaAdAccountId:    metaAdAccountId   !== undefined ? (metaAdAccountId   || null) : existing.metaAdAccountId,
         metaAdAccountName:  metaAdAccountName !== undefined ? (metaAdAccountName || null) : existing.metaAdAccountName,
+        metaCampaignPrefix: metaCampaignPrefix !== undefined ? (metaCampaignPrefix?.trim() || null) : existing.metaCampaignPrefix,
         // Multi-select USP: set() sostituisce completamente le relazioni esistenti
         ...(Array.isArray(uspIds) ? { usps: { set: uspIds.map((id: string) => ({ id })) } } : {}),
       },
@@ -200,22 +241,14 @@ router.post("/:id/geocode", async (req: Request, res: Response): Promise<void> =
 });
 
 /**
- * GET /api/clienti/:id/video-suggestions?limit=5
- *
- * Suggerisce video della libreria da utilizzare per il cliente.
- * Criteri (AND):
- *   1. Video con almeno una USP comune al cliente
- *   2. NON gia' usato dal cliente attuale
- *   3. Geograficamente libero: O mai usato in altri clienti, OPPURE
- *      usato solo in clienti il cui raggio non interseca quello del cliente
- *      attuale (distanza haversine > raggioA + raggioB)
- *
- * Ordinamento: CPL medio crescente (media tra i clienti che lo usano in
- * altre zone). I video "mai usati" hanno CPL null e vanno in fondo.
+ * GET /api/clienti/:id/video-suggestions?limit=5&ignoraRaggio=1&ignoraUsp=1&escludiAttore=1
  */
 router.get("/:id/video-suggestions", async (req: Request, res: Response): Promise<void> => {
   const { id } = req.params;
   const limit = Math.max(1, Math.min(20, parseInt(String(req.query.limit || "5"), 10) || 5));
+  const ignoraRaggio = req.query.ignoraRaggio === "1";
+  const ignoraUsp = req.query.ignoraUsp === "1";
+  const escludiAttore = req.query.escludiAttore === "1";
   try {
     const client = await prisma.client.findUnique({
       where: { id },
@@ -224,32 +257,32 @@ router.get("/:id/video-suggestions", async (req: Request, res: Response): Promis
     if (!client) { res.status(404).json({ error: "Cliente non trovato" }); return; }
 
     const clientUspIds = client.usps.map(u => u.id);
-    if (clientUspIds.length === 0) {
+    if (!ignoraUsp && clientUspIds.length === 0) {
       res.json({ suggestions: [], reason: "Il cliente non ha USP applicabili. Aggiungi USP nella scheda." });
       return;
     }
 
-    // Tutti i video che hanno almeno una USP compatibile (status completed)
+    const videoWhere: any = { status: "completed" };
+    if (!ignoraUsp) {
+      videoWhere.usps = { some: { id: { in: clientUspIds } } };
+    }
+
     const candidateVideos = await prisma.video.findMany({
-      where: {
-        usps: { some: { id: { in: clientUspIds } } },
-        status: "completed",
-      },
+      where: videoWhere,
       select: {
         id: true, name: true, storageUrl: true,
         usps: { select: { id: true, label: true } },
-        actors: { select: { actor: { select: { name: true } } } },
+        actors: { select: { actor: { select: { id: true, name: true } } } },
         metaCampaignLinks: {
           where: { status: "linked" },
           select: {
-            clientId: true,
+            clientId: true, fbActive: true,
             client: { select: { id: true, name: true, latitude: true, longitude: true, raggioKm: true } },
           },
         },
       },
     });
 
-    // Helper haversine
     function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
       const R = 6371;
       const toRad = (d: number) => d * Math.PI / 180;
@@ -259,9 +292,24 @@ router.get("/:id/video-suggestions", async (req: Request, res: Response): Promis
       return 2 * R * Math.asin(Math.sqrt(a));
     }
 
-    // Per ogni video filtrato:
-    //   - escludi se usato dal cliente attuale
-    //   - se usato altrove, ogni cliente altrove deve essere geo-distante (no intersezione raggi)
+    // Build set of actor IDs used by overlapping active clients (for escludiAttore)
+    // Only consider fbActive links for geo/actor overlap checks
+    const conflictingActorIds = new Set<string>();
+    if (escludiAttore && client.latitude != null && client.longitude != null) {
+      const myRad = client.raggioKm ?? 30;
+      for (const v of candidateVideos) {
+        for (const l of v.metaCampaignLinks) {
+          if (l.clientId === id || !l.fbActive) continue;
+          const oc = l.client;
+          if (oc.latitude == null || oc.longitude == null) continue;
+          const dist = haversineKm(client.latitude, client.longitude, oc.latitude, oc.longitude);
+          if (dist <= myRad + (oc.raggioKm ?? 30)) {
+            for (const a of v.actors) conflictingActorIds.add(a.actor.id);
+          }
+        }
+      }
+    }
+
     interface VideoSuggestion {
       id: string; name: string; usp: string | null; actors: string[];
       neverUsed: boolean; usedBy: { id: string; name: string }[];
@@ -273,20 +321,24 @@ router.get("/:id/video-suggestions", async (req: Request, res: Response): Promis
     const myRad  = client.raggioKm ?? 30;
 
     for (const v of candidateVideos) {
-      const otherUsages = v.metaCampaignLinks.filter(l => l.clientId !== id);
+      const allOtherUsages = v.metaCampaignLinks.filter(l => l.clientId !== id);
+      const activeOtherUsages = allOtherUsages.filter(l => l.fbActive);
       const usedByCurrent = v.metaCampaignLinks.some(l => l.clientId === id);
-      if (usedByCurrent) continue; // gia' assegnato
+      if (usedByCurrent) continue;
 
-      // Geo check: se ha usi altrove, devono essere tutti fuori dall'intersezione
-      if (otherUsages.length > 0) {
-        if (myLat == null || myLon == null) {
-          // Niente geo per il cliente attuale -> non possiamo decidere -> escludi conservativamente
-          continue;
-        }
+      // escludiAttore: skip if any actor in this video is used by an overlapping active client
+      if (escludiAttore && conflictingActorIds.size > 0) {
+        const hasConflictingActor = v.actors.some(a => conflictingActorIds.has(a.actor.id));
+        if (hasConflictingActor) continue;
+      }
+
+      // Geo check uses only active usages (skip if ignoraRaggio)
+      if (!ignoraRaggio && activeOtherUsages.length > 0) {
+        if (myLat == null || myLon == null) continue;
         let conflict = false;
-        for (const u of otherUsages) {
+        for (const u of activeOtherUsages) {
           const oc = u.client;
-          if (oc.latitude == null || oc.longitude == null) continue; // se cliente altro senza geo, lo trattiamo come "non in conflitto"
+          if (oc.latitude == null || oc.longitude == null) continue;
           const dist = haversineKm(myLat, myLon, oc.latitude, oc.longitude);
           const minDistForNoOverlap = myRad + (oc.raggioKm ?? 30);
           if (dist <= minDistForNoOverlap) { conflict = true; break; }
@@ -294,16 +346,16 @@ router.get("/:id/video-suggestions", async (req: Request, res: Response): Promis
         if (conflict) continue;
       }
 
-      // Dedup clienti che usano il video
+      // neverUsed and usedBy consider ALL links (active + paused)
       const usedByMap = new Map<string, { id: string; name: string }>();
-      for (const u of otherUsages) usedByMap.set(u.clientId, { id: u.clientId, name: u.client.name });
+      for (const u of allOtherUsages) usedByMap.set(u.clientId, { id: u.clientId, name: u.client.name });
 
       eligible.push({
         id: v.id,
         name: v.name,
         usp: (v.usps || []).map((u: any) => u.label).join(", ") || null,
         actors: v.actors.map(a => a.actor.name).filter(Boolean),
-        neverUsed: otherUsages.length === 0,
+        neverUsed: allOtherUsages.length === 0,
         usedBy: Array.from(usedByMap.values()),
         cpl: null, spend: 0, leads: 0,
       });
@@ -329,18 +381,14 @@ router.get("/:id/video-suggestions", async (req: Request, res: Response): Promis
           where: { id: { in: otherClientIds } },
           select: { id: true, metaAdAccountId: true, metaCampaignLinks: { where: { status: "linked" }, select: { fbCampaignId: true, videoId: true } } },
         });
-        // Lazy import della cache insights da meta.ts. Per non duplicare, faccio fetch diretto.
-        const today = new Date();
-        const since = new Date(today); since.setDate(today.getDate() - 90);
-        const fmt = (d: Date) => d.toISOString().slice(0, 10);
-        const timeRange = JSON.stringify({ since: fmt(since), until: fmt(today) });
+        // CPL assoluto: usa date_preset=lifetime per considerare tutto lo storico
 
         // Mappa: videoId -> array di {clientId, spend, leads}
         const usageByVideo = new Map<string, { spend: number; leads: number }[]>();
         for (const oc of otherClients) {
           if (!oc.metaAdAccountId) continue;
           const fields = "campaign_id,spend,actions";
-          const url = `https://graph.facebook.com/v25.0/${oc.metaAdAccountId}/insights?level=campaign&fields=${encodeURIComponent(fields)}&time_range=${encodeURIComponent(timeRange)}&limit=200&access_token=${encodeURIComponent(token)}`;
+          const url = `https://graph.facebook.com/v25.0/${oc.metaAdAccountId}/insights?level=campaign&fields=${encodeURIComponent(fields)}&date_preset=maximum&limit=200&access_token=${encodeURIComponent(token)}`;
           try {
             const r = await fetch(url);
             const j: any = await r.json();

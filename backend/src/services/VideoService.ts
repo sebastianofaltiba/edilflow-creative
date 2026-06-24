@@ -72,7 +72,7 @@ async function getVideoById(id: string) {
   return v;
 }
 
-async function getPresignedUrl(storageUrl: string): Promise<string> {
+async function getPresignedUrl(storageUrl: string, internal = false): Promise<string> {
   const command = new GetObjectCommand({
     Bucket: BUCKET,
     Key: storageUrl,
@@ -80,8 +80,9 @@ async function getPresignedUrl(storageUrl: string): Promise<string> {
 
   const url = await getSignedUrl(s3Client, command, { expiresIn: 3600 });
   // In production, rewrite internal MinIO URL to go through Nginx /storage/ proxy
+  // BUT keep the absolute MinIO URL when `internal` is true (backend-to-backend calls like Gemini/face-recognition)
   const minioEndpoint = process.env.MINIO_ENDPOINT || "http://localhost:9000";
-  if (process.env.NODE_ENV === "production") {
+  if (process.env.NODE_ENV === "production" && !internal) {
     return url.replace(minioEndpoint, "/storage");
   }
   return url;
@@ -157,6 +158,23 @@ async function getFileAsBase64(storageUrl: string): Promise<{ data: string; mime
   return { data, mimeType };
 }
 
+async function uploadHookVideo(
+  hookName: string,
+  fileBuffer: Buffer,
+  mimeType: string
+): Promise<string> {
+  const ext = mimeType.split("/")[1] || "mp4";
+  const key = `hooks/${Date.now()}-${hookName.replace(/\s+/g, "_")}.${ext}`;
+  const command = new PutObjectCommand({
+    Bucket: BUCKET,
+    Key: key,
+    Body: fileBuffer,
+    ContentType: mimeType,
+  });
+  await s3Client.send(command);
+  return key;
+}
+
 export {
   createFingerprint,
   uploadToMinio,
@@ -169,4 +187,5 @@ export {
   createVideo,
   getVideoById,
   getPresignedUrl,
+  uploadHookVideo,
 };

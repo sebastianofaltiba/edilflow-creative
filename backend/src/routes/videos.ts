@@ -467,7 +467,7 @@ export async function triggerAnalysis(
   preSelectedActorIds?: string[]
 ) {
   try {
-    const videoUrl = await getPresignedUrl(storageUrl);
+    const videoUrl = await getPresignedUrl(storageUrl, true);
 
     // USPs con esempi recenti (few-shot learning per Gemini)
     const usps = await prisma.uSP.findMany({

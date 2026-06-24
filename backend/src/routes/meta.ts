@@ -182,10 +182,10 @@ router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Respo
 
     // SYNC silenzioso MetaCampaignLink: per ogni campagna nuova crea record "pending".
     // Allega libraryStatus / libraryVideoId / libraryVideoName a ogni campagna nella risposta.
-    const client = await prisma.client.findUnique({ where: { metaAdAccountId: adAccountId } });
-    if (client) {
+    const clients = await prisma.client.findMany({ where: { metaAdAccountId: adAccountId } });
+    for (const client of clients) {
       const prefix = client.metaCampaignPrefix;
-      const clientCampaigns = prefix ? campaigns.filter(c => c.name?.startsWith(prefix)) : campaigns;
+      const clientCampaigns = prefix ? campaigns.filter(c => c.name?.includes(prefix)) : campaigns;
       const fbCampaignIds = clientCampaigns.map(c => c.id);
       const existingLinks = await prisma.metaCampaignLink.findMany({
         where: { fbCampaignId: { in: fbCampaignIds } },
@@ -226,7 +226,8 @@ router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Respo
       }
     }
 
-    const responseCampaigns = client?.metaCampaignPrefix ? campaigns.filter(c => c.name?.startsWith(client.metaCampaignPrefix!)) : campaigns;
+    const requestingClient = clients.length === 1 ? clients[0] : clients.find(c => c.id === req.query.clientId) || clients[0];
+    const responseCampaigns = requestingClient?.metaCampaignPrefix ? campaigns.filter(c => c.name?.includes(requestingClient.metaCampaignPrefix!)) : campaigns;
     res.json({ currency, campaigns: responseCampaigns });
   } catch (e) {
     console.error("Meta campaigns error:", e);
@@ -395,7 +396,7 @@ router.get("/adsets/:adsetId/ads", async (req: Request, res: Response): Promise<
     // MetaCampaignLink (gestita dall'endpoint /campaigns).
     const fbCampaignId: string | undefined = json.campaign_id;
     if (/^act_\d+$/.test(adAccountId) && fbCampaignId) {
-      const client = await prisma.client.findUnique({ where: { metaAdAccountId: adAccountId } });
+      const client = await prisma.client.findFirst({ where: { metaAdAccountId: adAccountId } });
       if (client) {
         const toUpsert = ads.map(a => ({
           fbAdId: a.id,

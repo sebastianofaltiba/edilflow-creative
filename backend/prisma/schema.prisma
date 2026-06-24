@@ -88,7 +88,7 @@ model Client {
   zoneOperative     String?                 // JSON array di zone: [{tipo:"raggio",indirizzo,km,lat,lon},{tipo:"citta",nome,lat,lon}]
   latitude          Float?                  // cache geocoding (Nominatim/OSM)
   longitude         Float?                  // cache geocoding
-  metaAdAccountId   String?  @unique        // ID ad account FB (es. act_1234567890)
+  metaAdAccountId   String?                  // ID ad account FB — non unique, account condivisi tra più clienti
   metaAdAccountName String?                 // cache del nome dell'ad account per non ri-fetcharlo
   metaCampaignPrefix String?                // prefisso campagne per account condivisi (es. "GLD") — se valorizzato, sync filtra solo campagne che iniziano con questo prefisso
   geoZone           GeoZone? @relation(fields: [geoZoneId], references: [id])

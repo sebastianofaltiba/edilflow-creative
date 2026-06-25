@@ -365,6 +365,7 @@
             <span class="text-xs font-medium text-gray-500 uppercase ml-2">Ordina per:</span>
             <select id="sort-libreria" onchange="onLibreriaSortChange()" class="px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
                 <option value="default">Predefinito (data)</option>
+                <option value="name_asc">Nome (A → Z)</option>
                 <option value="spend_desc">Spesa ↓ (alta → bassa)</option>
                 <option value="spend_asc">Spesa ↑</option>
                 <option value="clicks_desc">Click ↓</option>
@@ -375,6 +376,7 @@
                 <option value="cpl_asc">CPL ↑ (più efficienti prima)</option>
                 <option value="cpl_desc">CPL ↓ (più costosi prima)</option>
             </select>
+            <button onclick="toggleFilterDaRivedere()" id="filter-da-rivedere-btn" class="px-2.5 py-1.5 text-xs font-medium border rounded-lg transition-colors" style="display:none;"></button>
             <button onclick="resetFilters()" id="filter-reset-btn" class="text-xs text-blue-600 hover:underline" style="display:none;">Azzera filtri</button>
         </div>
         <div id="libreria-container">
@@ -2111,14 +2113,19 @@ async function loadLibreria() {
 // -------- Filtri libreria --------
 let filterUspValue = '';
 let filterActorValue = '';
+let filterDaRivedere = false;
 
 function onFilterChange() {
     filterUspValue   = document.getElementById('filter-usp').value;
     filterActorValue = document.getElementById('filter-actor').value;
     renderLibreria();
 }
+function toggleFilterDaRivedere() {
+    filterDaRivedere = !filterDaRivedere;
+    renderLibreria();
+}
 function resetFilters() {
-    filterUspValue = ''; filterActorValue = '';
+    filterUspValue = ''; filterActorValue = ''; filterDaRivedere = false;
     document.getElementById('filter-usp').value = '';
     document.getElementById('filter-actor').value = '';
     renderLibreria();
@@ -2138,7 +2145,8 @@ function populateFilters() {
     }));
     const uniqueActors = [...actorMap.values()].sort((a,b) => a.name.localeCompare(b.name));
 
-    if (uniqueUsps.length === 0 && uniqueActors.length === 0) {
+    const hasNonOkVideos = loadedVideos.some(v => v.status === 'pending_review' || v.status === 'analyzing' || v.status === 'analysis_failed');
+    if (uniqueUsps.length === 0 && uniqueActors.length === 0 && !hasNonOkVideos) {
         filtersBar.style.display = 'none'; return;
     }
     filtersBar.style.display = 'flex';
@@ -2151,7 +2159,22 @@ function populateFilters() {
     actorSel.innerHTML = '<option value="">Tutti gli attori</option>' +
         uniqueActors.map(a => `<option value="${escHtml(a.id)}" ${a.id===filterActorValue?'selected':''}>${escHtml(a.name)}</option>`).join('');
 
-    document.getElementById('filter-reset-btn').style.display = (filterUspValue || filterActorValue) ? 'inline' : 'none';
+    const nonOkCount = loadedVideos.filter(v => v.status === 'pending_review' || v.status === 'analyzing' || v.status === 'analysis_failed').length;
+    const daRivedereBtn = document.getElementById('filter-da-rivedere-btn');
+    if (daRivedereBtn) {
+        if (nonOkCount > 0) {
+            daRivedereBtn.style.display = 'inline-flex';
+            daRivedereBtn.textContent = filterDaRivedere ? `✕ Da rivedere (${nonOkCount})` : `⚠ Da rivedere (${nonOkCount})`;
+            daRivedereBtn.className = filterDaRivedere
+                ? 'px-2.5 py-1.5 text-xs font-medium border rounded-lg transition-colors bg-amber-100 border-amber-400 text-amber-800'
+                : 'px-2.5 py-1.5 text-xs font-medium border rounded-lg transition-colors bg-white border-amber-400 text-amber-700 hover:bg-amber-50';
+        } else {
+            daRivedereBtn.style.display = 'none';
+            if (filterDaRivedere) filterDaRivedere = false;
+        }
+    }
+
+    document.getElementById('filter-reset-btn').style.display = (filterUspValue || filterActorValue || filterDaRivedere) ? 'inline' : 'none';
 }
 
 function renderLibreria() {
@@ -2176,6 +2199,7 @@ function renderLibreria() {
     if (searchLibreria) videos = videos.filter(v => (v.name || '').toLowerCase().includes(searchLibreria));
     if (filterUspValue)   videos = videos.filter(v => (v.usps || [v.usp]).includes(filterUspValue));
     if (filterActorValue) videos = videos.filter(v => (v.actors||[]).some(a => a.id === filterActorValue));
+    if (filterDaRivedere) videos = videos.filter(v => v.status === 'pending_review' || v.status === 'analyzing' || v.status === 'analysis_failed');
 
     // Applica ordinamento KPI (i video senza KPI nel periodo vanno in fondo)
     videos = sortVideosByKpi([...videos], libreriaSortMode);
@@ -5568,6 +5592,7 @@ function onClientiSortChange() {
 // Sort di videos (array) per la mode scelta. I video senza KPI vanno in fondo.
 function sortVideosByKpi(videos, mode) {
     if (!mode || mode === 'default') return videos;
+    if (mode === 'name_asc') return videos.slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     const getter = {
         spend_desc:  v => videoKpisMap[v.id]?.spend ?? null,
         spend_asc:   v => videoKpisMap[v.id]?.spend ?? null,

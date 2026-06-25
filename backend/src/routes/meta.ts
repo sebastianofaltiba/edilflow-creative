@@ -192,16 +192,33 @@ router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Respo
         select: { fbCampaignId: true, status: true, videoId: true, principalFbAdId: true, video: { select: { name: true } } },
       });
       const existingByCampaignId = new Map(existingLinks.map(l => [l.fbCampaignId, l]));
-      const toCreate = clientCampaigns
-        .filter(c => !existingByCampaignId.has(c.id) && /edilflow/i.test(c.name || ""))
-        .map(c => ({
-          fbCampaignId: c.id,
-          fbCampaignName: c.name || "",
-          clientId: client.id,
-          status: "pending",
-        }));
-      if (toCreate.length) {
-        await prisma.metaCampaignLink.createMany({ data: toCreate, skipDuplicates: true });
+      const newCampaigns = clientCampaigns
+        .filter(c => !existingByCampaignId.has(c.id) && /edilflow/i.test(c.name || ""));
+
+      // Auto-link: cerca video in libreria il cui nome corrisponde al body della campagna
+      const clientVideos = await prisma.metaCampaignLink.findMany({
+        where: { clientId: client.id, status: "linked", videoId: { not: null } },
+        select: { video: { select: { id: true, name: true } } },
+      });
+      const videoByBody = new Map<string, string>();
+      for (const link of clientVideos) {
+        if (link.video) videoByBody.set(link.video.name.trim().toLowerCase(), link.video.id);
+      }
+
+      for (const c of newCampaigns) {
+        const parts = (c.name || "").split("|").map((s: string) => s.trim());
+        const bodyName = parts[parts.length - 1]?.toLowerCase() || "";
+        const matchedVideoId = videoByBody.get(bodyName);
+        await prisma.metaCampaignLink.create({
+          data: {
+            fbCampaignId: c.id,
+            fbCampaignName: c.name || "",
+            clientId: client.id,
+            status: matchedVideoId ? "linked" : "pending",
+            videoId: matchedVideoId || null,
+            decidedAt: matchedVideoId ? new Date() : null,
+          },
+        }).catch(() => {}); // skipDuplicates
       }
       // Aggiorna fbActive per tutte le campagne esistenti
       const fbActiveUpdates = campaigns.map(c => ({
@@ -216,9 +233,14 @@ router.get("/adaccounts/:adAccountId/campaigns", async (req: Request, res: Respo
           });
         }
       }
-      // Allega lo stato a ogni campagna (i nuovi appena creati saranno "pending")
+      // Ri-fetcha tutti i link (inclusi quelli appena creati/auto-linked)
+      const allLinks = await prisma.metaCampaignLink.findMany({
+        where: { fbCampaignId: { in: fbCampaignIds } },
+        select: { fbCampaignId: true, status: true, videoId: true, principalFbAdId: true, video: { select: { name: true } } },
+      });
+      const allLinksByCampaignId = new Map(allLinks.map(l => [l.fbCampaignId, l]));
       for (const c of clientCampaigns) {
-        const link = existingByCampaignId.get(c.id);
+        const link = allLinksByCampaignId.get(c.id);
         (c as any).libraryStatus      = link?.status || "pending";
         (c as any).libraryVideoId     = link?.videoId || null;
         (c as any).libraryVideoName   = link?.video?.name || null;

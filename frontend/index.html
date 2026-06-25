@@ -4982,7 +4982,7 @@ async function reloadCurrentMetaLevel() {
 
     let url;
     if (metaLevel === 'campaigns') {
-        url = `${API_BASE}/meta/adaccounts/${encodeURIComponent(c.metaAdAccountId)}/campaigns?since=${range.since}&until=${range.until}`;
+        url = `${API_BASE}/meta/adaccounts/${encodeURIComponent(c.metaAdAccountId)}/campaigns?since=${range.since}&until=${range.until}&clientId=${encodeURIComponent(c.id)}`;
     } else if (metaLevel === 'adsets') {
         url = `${API_BASE}/meta/campaigns/${encodeURIComponent(metaContext.campaignId)}/adsets?since=${range.since}&until=${range.until}`;
     } else {

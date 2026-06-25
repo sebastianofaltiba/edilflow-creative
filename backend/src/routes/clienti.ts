@@ -255,6 +255,7 @@ router.get("/:id/video-suggestions", async (req: Request, res: Response): Promis
   const ignoraRaggio = req.query.ignoraRaggio === "1";
   const ignoraUsp = req.query.ignoraUsp === "1";
   const escludiAttore = req.query.escludiAttore === "1";
+  const includiGiaUsati = req.query.includiGiaUsati === "1";
   try {
     const client = await prisma.client.findUnique({
       where: { id },
@@ -330,7 +331,7 @@ router.get("/:id/video-suggestions", async (req: Request, res: Response): Promis
       const allOtherUsages = v.metaCampaignLinks.filter(l => l.clientId !== id);
       const activeOtherUsages = allOtherUsages.filter(l => l.fbActive);
       const usedByCurrent = v.metaCampaignLinks.some(l => l.clientId === id);
-      if (usedByCurrent) continue;
+      if (usedByCurrent && !includiGiaUsati) continue;
 
       // escludiAttore: skip if any actor in this video is used by an overlapping active client
       if (escludiAttore && conflictingActorIds.size > 0) {

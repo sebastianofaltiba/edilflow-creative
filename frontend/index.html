@@ -1300,6 +1300,9 @@
                             <label class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
                                 <input type="checkbox" id="sugg-escludi-attore" onchange="loadClienteSuggestions()" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"> Escludi stesso attore nel raggio
                             </label>
+                            <label class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
+                                <input type="checkbox" id="sugg-includi-usati" onchange="loadClienteSuggestions()" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500"> Includi già usati
+                            </label>
                         </div>
                         <div id="edit-cliente-suggestions-list" class="mt-2 space-y-2">
                             <p class="text-xs text-gray-400">Caricamento…</p>
@@ -4839,6 +4842,7 @@ async function loadClienteSuggestions() {
         if (document.getElementById('sugg-ignora-raggio')?.checked) _params.set('ignoraRaggio', '1');
         if (document.getElementById('sugg-ignora-usp')?.checked) _params.set('ignoraUsp', '1');
         if (document.getElementById('sugg-escludi-attore')?.checked) _params.set('escludiAttore', '1');
+        if (document.getElementById('sugg-includi-usati')?.checked) _params.set('includiGiaUsati', '1');
         const resp = await fetch(`${API_BASE}/clienti/${encodeURIComponent(editingClienteId)}/video-suggestions?${_params}`);
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));

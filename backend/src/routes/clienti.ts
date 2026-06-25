@@ -106,11 +106,17 @@ router.get("/", async (_req: Request, res: Response) => {
     const clienti = await prisma.client.findMany({
       orderBy: { name: "asc" },
       include: {
-        _count: { select: { metaCampaignLinks: { where: { status: "pending" } } } },
+        metaCampaignLinks: { where: { status: "pending" }, select: { fbCampaignName: true } },
         usps:   { select: { id: true, label: true }, orderBy: { label: "asc" } },
       },
     });
-    res.json(clienti.map(c => serializeClient(c, c._count.metaCampaignLinks)));
+    res.json(clienti.map(c => {
+      const prefix = c.metaCampaignPrefix;
+      const pendingCount = prefix
+        ? c.metaCampaignLinks.filter(l => l.fbCampaignName.includes(prefix)).length
+        : c.metaCampaignLinks.length;
+      return serializeClient(c, pendingCount);
+    }));
   } catch (e) {
     console.error("Get clienti error:", e);
     res.status(500).json({ error: "Errore nel recupero clienti" });

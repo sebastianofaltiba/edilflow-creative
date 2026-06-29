@@ -7,6 +7,7 @@ import clientiRoutes from "./routes/clienti.js";
 import metaRoutes from "./routes/meta.js";
 import settingsRoutes from "./routes/settings.js";
 import hookRoutes from "./routes/hooks.js";
+import ghlRoutes from "./routes/ghl.js";
 
 const app = express();
 
@@ -28,6 +29,7 @@ app.use("/api/clienti", clientiRoutes);
 app.use("/api/meta", metaRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/hooks", hookRoutes);
+app.use("/api/ghl", ghlRoutes);
 
 // Health check
 app.get("/health", (req, res) => {

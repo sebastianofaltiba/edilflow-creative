@@ -4595,27 +4595,39 @@ function renderZoneOnMap() {
 
 // ── Orari appuntamenti: multi-commerciale ──
 const _orariGiorni = ['Lun','Mar','Mer','Gio','Ven','Sab','Dom'];
-let _orariCommerciali = []; // [{nome, giorni: {Lun:[{start,end}], ...}, expanded: false}]
+let _orariCommerciali = []; // [{nome, calendarioId, giorni: {Lun:[{start,end}], ...}, expanded: false}]
+let _ghlCalendars = []; // [{id, name}]
+
+async function loadGhlCalendars() {
+    if (_ghlCalendars.length > 0) return;
+    try {
+        const r = await fetch(API_BASE + '/ghl/calendars');
+        if (!r.ok) return;
+        const d = await r.json();
+        _ghlCalendars = d.calendars || [];
+    } catch (e) { console.error('GHL calendars load error:', e); }
+}
 
 function initOrariGrid(data) {
     _orariCommerciali = [];
     if (data && Array.isArray(data)) {
         _orariCommerciali = data.map(c => ({
             nome: c.nome || '',
+            calendarioId: c.calendarioId || '',
             giorni: (() => { const g = {}; for (const d of _orariGiorni) g[d] = Array.isArray(c.giorni?.[d]) ? c.giorni[d] : []; return g; })(),
             expanded: false,
         }));
     } else if (data && typeof data === 'object' && !Array.isArray(data)) {
         // Legacy single-person format: {Lun:[...], Mar:[...]}
         const c = clientiList.find(x => x.id === editingClienteId);
-        _orariCommerciali = [{ nome: c?.referente || '', giorni: {}, expanded: false }];
+        _orariCommerciali = [{ nome: c?.referente || '', calendarioId: '', giorni: {}, expanded: false }];
         for (const d of _orariGiorni) _orariCommerciali[0].giorni[d] = Array.isArray(data[d]) ? data[d] : [];
     }
     if (_orariCommerciali.length === 0) {
         const c = clientiList.find(x => x.id === editingClienteId);
-        _orariCommerciali = [{ nome: c?.referente || '', giorni: (() => { const g = {}; for (const d of _orariGiorni) g[d] = []; return g; })(), expanded: false }];
+        _orariCommerciali = [{ nome: c?.referente || '', calendarioId: '', giorni: (() => { const g = {}; for (const d of _orariGiorni) g[d] = []; return g; })(), expanded: false }];
     }
-    renderOrariCards();
+    loadGhlCalendars().then(() => renderOrariCards());
 }
 
 function orariSummary(giorni) {
@@ -4661,6 +4673,14 @@ function renderOrariCards() {
                     class="border border-gray-200 rounded-md px-3 py-1.5 text-sm flex-1" onclick="event.stopPropagation()">
                 ${_orariCommerciali.length > 1 ? `<button onclick="event.stopPropagation(); removeOrariCommerciale(${ci})" class="text-gray-400 hover:text-red-500 text-sm" title="Rimuovi commerciale">🗑</button>` : ''}
             </div>`;
+            // Calendario GHL dropdown
+            html += `<div class="mb-3">
+                <label class="text-xs text-gray-500 mb-1 block">Calendario GHL</label>
+                <select onchange="updateOrariCalendario(${ci},this.value)" class="border border-gray-200 rounded-md px-3 py-1.5 text-sm w-full" onclick="event.stopPropagation()">
+                    <option value="">— Nessun calendario —</option>
+                    ${_ghlCalendars.map(cal => `<option value="${escHtml(cal.id)}"${cal.id === comm.calendarioId ? ' selected' : ''}>${escHtml(cal.name)}</option>`).join('')}
+                </select>
+            </div>`;
             // Griglia giorni
             html += `<div class="space-y-2">`;
             for (const g of _orariGiorni) {
@@ -4701,13 +4721,14 @@ function renderOrariCards() {
 
 function toggleOrariExpand(ci) { _orariCommerciali[ci].expanded = !_orariCommerciali[ci].expanded; renderOrariCards(); }
 function updateOrariNome(ci, val) { _orariCommerciali[ci].nome = val; renderOrariCards(); }
+function updateOrariCalendario(ci, val) { _orariCommerciali[ci].calendarioId = val; }
 function toggleOrariGiorno(ci, g, on) { _orariCommerciali[ci].giorni[g] = on ? [{ start: '09:00', end: '18:00' }] : []; renderOrariCards(); }
 function updateOrariSlot(ci, g, si, field, val) { if (_orariCommerciali[ci].giorni[g]?.[si]) _orariCommerciali[ci].giorni[g][si][field] = val; }
 function addOrariSlot(ci, g) { _orariCommerciali[ci].giorni[g].push({ start: '09:00', end: '18:00' }); renderOrariCards(); }
 function removeOrariSlot(ci, g, si) { _orariCommerciali[ci].giorni[g].splice(si, 1); renderOrariCards(); }
 function addOrariCommerciale() {
     const g = {}; for (const d of _orariGiorni) g[d] = [];
-    _orariCommerciali.push({ nome: '', giorni: g, expanded: true });
+    _orariCommerciali.push({ nome: '', calendarioId: '', giorni: g, expanded: true });
     renderOrariCards();
 }
 function removeOrariCommerciale(ci) { _orariCommerciali.splice(ci, 1); renderOrariCards(); }
@@ -4715,6 +4736,7 @@ function removeOrariCommerciale(ci) { _orariCommerciali.splice(ci, 1); renderOra
 function getOrariJSON() {
     const out = _orariCommerciali.map(c => ({
         nome: c.nome,
+        calendarioId: c.calendarioId || '',
         giorni: (() => { const g = {}; for (const d of _orariGiorni) { if (c.giorni[d]?.length > 0) g[d] = c.giorni[d]; } return g; })(),
     })).filter(c => c.nome || Object.keys(c.giorni).length > 0);
     return out.length > 0 ? JSON.stringify(out) : null;

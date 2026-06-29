@@ -488,7 +488,10 @@
 <div id="page-clienti" class="page">
     <main class="max-w-6xl mx-auto px-6 py-10">
         <div class="flex items-center justify-between mb-8">
-            <h2 class="text-xl font-semibold text-gray-900">Clienti</h2>
+            <div class="flex items-center gap-3">
+                <h2 class="text-xl font-semibold text-gray-900">Clienti</h2>
+                <span id="clienti-active-count" class="text-sm text-gray-500"></span>
+            </div>
             <div class="flex items-center gap-3">
                 <div class="view-toggle" id="view-toggle-clienti">
                     <button data-mode="grid" onclick="setViewMode('clienti','grid')" title="Schede">
@@ -541,15 +544,18 @@
             </select>
         </div>
 
-        <div class="mb-4">
+        <div class="mb-4 flex items-center gap-4">
             <input type="text" id="search-clienti" placeholder="Cerca per nome…" oninput="renderClienti()"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <label class="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer whitespace-nowrap">
+                <input type="checkbox" id="filter-clienti-attivi" checked onchange="renderClienti()" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                Solo attivi
+            </label>
         </div>
 
         <div id="clienti-container">
             <p class="text-gray-400 text-sm text-center py-12">Caricamento...</p>
         </div>
-        <p id="clienti-count" class="text-sm text-gray-400 mt-6 text-center"></p>
     </main>
 </div>
 
@@ -1129,11 +1135,18 @@
 <div id="page-cliente-detail" class="page">
     <main class="max-w-screen-2xl mx-auto px-6 py-6">
         <!-- Top bar -->
-        <div class="flex items-center mb-6">
+        <div class="flex items-center justify-between mb-6">
             <button onclick="backToClienti()" class="text-sm text-blue-600 hover:underline flex items-center gap-1">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
                 Torna ai clienti
             </button>
+            <label class="flex items-center gap-2 cursor-pointer">
+                <span id="edit-cliente-attivo-label" class="text-sm text-gray-600">Attivo</span>
+                <button type="button" id="edit-cliente-attivo-toggle" onclick="onClienteAttivoToggle()"
+                    class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 bg-blue-600">
+                    <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 translate-x-5"></span>
+                </button>
+            </label>
         </div>
 
         <div class="bg-white rounded-lg border border-gray-200 px-8 py-6">
@@ -4010,20 +4023,27 @@ function renderClienti() {
     if (sortSel) sortSel.value = clientiSortMode;
 
     const cont    = document.getElementById('clienti-container');
-    const countEl = document.getElementById('clienti-count');
+    const activeCountEl = document.getElementById('clienti-active-count');
 
     // Render mappa con tutti i clienti geolocalizzati (sopra alla lista)
     renderClientiMap();
 
+    // Conteggio attivi in alto
+    const totalAttivi = clientiList.filter(c => c.attivo !== false).length;
+    if (activeCountEl) activeCountEl.textContent = `${totalAttivi} attivi`;
+
     if (!clientiList.length) {
         cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessun cliente nel database.</p>';
-        countEl.textContent = '';
         return;
     }
 
+    // Applica filtro attivi
+    const soloAttivi = document.getElementById('filter-clienti-attivi')?.checked ?? true;
+    let filteredClienti = soloAttivi ? clientiList.filter(c => c.attivo !== false) : clientiList;
+
     // Applica ricerca per nome
     const searchClienti = (document.getElementById('search-clienti')?.value || '').toLowerCase().trim();
-    const filteredClienti = searchClienti ? clientiList.filter(c => (c.nome || '').toLowerCase().includes(searchClienti)) : clientiList;
+    if (searchClienti) filteredClienti = filteredClienti.filter(c => (c.nome || '').toLowerCase().includes(searchClienti));
 
     // Applica ordinamento KPI
     const sorted = sortClientiByKpi(filteredClienti, clientiSortMode);
@@ -4053,14 +4073,26 @@ function renderClienti() {
         return renderKpiMiniCards(k, { subtitle: sub });
     };
 
+    const toggleHtml = (c) => {
+        const on = c.attivo !== false;
+        return `<button onclick="event.stopPropagation(); toggleClienteAttivo('${c.id}', ${!on})"
+            class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${on ? 'bg-blue-600' : 'bg-gray-300'}"
+            title="${on ? 'Attivo' : 'Non attivo'}">
+            <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ${on ? 'translate-x-4' : 'translate-x-0'}"></span>
+        </button>`;
+    };
+
     if (mode === 'grid') {
         cont.innerHTML = '<div class="grid grid-cols-3 gap-6">' + sorted.map((c) => `
-            <div class="bg-white rounded-lg border border-gray-200 p-5 hover:shadow-md transition cursor-pointer relative group"
+            <div class="bg-white rounded-lg border border-gray-200 p-5 hover:shadow-md transition cursor-pointer relative group${c.attivo === false ? ' opacity-50' : ''}"
                  onclick="openClienteDetail('${c.id}')">
-                <button onclick="event.stopPropagation(); deleteCliente('${c.id}','${escHtml(c.nome).replace(/'/g,'&#39;')}')"
-                    class="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 border border-gray-200 text-gray-500 hover:text-red-600 hover:border-red-200 opacity-0 group-hover:opacity-100 transition flex items-center justify-center shadow-sm"
-                    title="Elimina cliente">${trashSvg}</button>
-                <p class="font-semibold text-gray-900 text-sm truncate mb-2 pr-8">${displayName(c)}${pendingDot(c)}</p>
+                <div class="absolute top-2 right-2 z-10 flex items-center gap-1">
+                    ${toggleHtml(c)}
+                    <button onclick="event.stopPropagation(); deleteCliente('${c.id}','${escHtml(c.nome).replace(/'/g,'&#39;')}')"
+                        class="w-8 h-8 rounded-full bg-white/90 border border-gray-200 text-gray-500 hover:text-red-600 hover:border-red-200 opacity-0 group-hover:opacity-100 transition flex items-center justify-center shadow-sm"
+                        title="Elimina cliente">${trashSvg}</button>
+                </div>
+                <p class="font-semibold text-gray-900 text-sm truncate mb-2 pr-20">${displayName(c)}${pendingDot(c)}</p>
                 <p class="text-xs text-gray-500 mb-1"><span class="font-medium text-gray-600">Referente:</span> ${escHtml(c.referente || '—')}${c.projectManager ? ` <span class="font-medium text-gray-600 ml-2">PM:</span> ${escHtml(c.projectManager)}` : ''}</p>
                 <p class="text-xs text-gray-500"><span class="font-medium text-gray-600">Indirizzo:</span> ${escHtml(c.indirizzo || '—')}</p>
                 ${kpiBlock(c)}
@@ -4070,8 +4102,9 @@ function renderClienti() {
             const meta = [c.referente, c.indirizzo].filter(Boolean).join(' · ') || '—';
             const hasKpi = !!clientiKpisMap[c.id];
             return `
-            <div class="bg-white border border-gray-200 rounded-lg mb-2 hover:shadow-md hover:border-gray-300 transition cursor-pointer" onclick="openClienteDetail('${c.id}')">
+            <div class="bg-white border border-gray-200 rounded-lg mb-2 hover:shadow-md hover:border-gray-300 transition cursor-pointer${c.attivo === false ? ' opacity-50' : ''}" onclick="openClienteDetail('${c.id}')">
                 <div class="flex gap-4 px-4 py-3 items-center">
+                    <div onclick="event.stopPropagation()">${toggleHtml(c)}</div>
                     <div class="flex-1 min-w-0">
                         <p class="font-semibold text-gray-900 text-sm truncate mb-1">${displayName(c)}${pendingDot(c)}</p>
                         <p class="text-xs text-gray-500 truncate">${escHtml(meta)}</p>
@@ -4085,7 +4118,6 @@ function renderClienti() {
         }).join('');
     }
 
-    countEl.textContent = `${clientiList.length} cliente/i nel database`;
 }
 
 // Sincronizza i 2 date picker (libreria + clienti) con lo stesso kpiDateRange
@@ -4201,6 +4233,38 @@ function confirmLeaveClienteIfDirty() {
     return confirm('Hai modifiche non salvate sulla scheda cliente.\n\nUscire senza salvare?');
 }
 
+function updateClienteAttivoUI(attivo) {
+    const btn = document.getElementById('edit-cliente-attivo-toggle');
+    const lbl = document.getElementById('edit-cliente-attivo-label');
+    if (!btn) return;
+    btn.className = btn.className.replace(/bg-\w+-\d+/g, '');
+    btn.classList.add(attivo ? 'bg-blue-600' : 'bg-gray-300');
+    btn.querySelector('span').className = btn.querySelector('span').className.replace(/translate-x-\d+/g, '');
+    btn.querySelector('span').classList.add(attivo ? 'translate-x-5' : 'translate-x-0');
+    if (lbl) lbl.textContent = attivo ? 'Attivo' : 'Non attivo';
+}
+
+async function onClienteAttivoToggle() {
+    if (!editingClienteId) return;
+    const c = clientiList.find(x => x.id === editingClienteId);
+    if (!c) return;
+    const newVal = c.attivo === false;
+    await toggleClienteAttivo(editingClienteId, newVal);
+    updateClienteAttivoUI(newVal);
+}
+
+async function toggleClienteAttivo(id, attivo) {
+    try {
+        await fetch(`/api/clienti/${id}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ attivo })
+        });
+        const c = clientiList.find(x => x.id === id);
+        if (c) c.attivo = attivo;
+        renderClienti();
+    } catch (e) { console.error('Toggle attivo error:', e); }
+}
+
 function openNuovoCliente() {
     document.getElementById('cliente-edit-id').value = '';
     document.getElementById('cliente-nome').value = '';
@@ -4296,6 +4360,8 @@ async function openClienteDetail(id) {
     renderClienteMap(c.latitude, c.longitude, c.raggioKm, c.indirizzo);
     // Carica video suggeriti (best-effort, async)
     loadClienteSuggestions();
+    // Toggle attivo
+    updateClienteAttivoUI(c.attivo !== false);
     // Reset dirty (i populate sopra non sono "modifiche utente")
     clienteFormDirty = false;
 }

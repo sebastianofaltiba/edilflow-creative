@@ -67,6 +67,7 @@ function serializeClient(c: any, pendingCount?: number) {
     metaAdAccountId: c.metaAdAccountId,
     metaAdAccountName: c.metaAdAccountName,
     metaCampaignPrefix: c.metaCampaignPrefix,
+    attivo: c.attivo ?? true,
     usps: Array.isArray(c.usps) ? c.usps.map((u: any) => ({ id: u.id, label: u.label })) : [],
     pendingCampaignsCount: pendingCount,
     createdAt: c.createdAt,
@@ -163,7 +164,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
 router.put("/:id", async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { nome, referente, projectManager, indirizzo, raggioKm, budgetGiornaliero, metaAdAccountId, metaAdAccountName, metaCampaignPrefix, latitude, longitude, uspIds, setter, obiettivoAppuntamenti, orariAppuntamenti, durataAppuntamenti, distanzaAppuntamenti, zoneOperative } = req.body;
+    const { nome, referente, projectManager, indirizzo, raggioKm, budgetGiornaliero, metaAdAccountId, metaAdAccountName, metaCampaignPrefix, latitude, longitude, uspIds, setter, obiettivoAppuntamenti, orariAppuntamenti, durataAppuntamenti, distanzaAppuntamenti, zoneOperative, attivo } = req.body;
 
     const existing = await prisma.client.findUnique({ where: { id } });
     if (!existing) {
@@ -213,6 +214,7 @@ router.put("/:id", async (req: Request, res: Response): Promise<void> => {
         metaAdAccountId:    metaAdAccountId   !== undefined ? (metaAdAccountId   || null) : existing.metaAdAccountId,
         metaAdAccountName:  metaAdAccountName !== undefined ? (metaAdAccountName || null) : existing.metaAdAccountName,
         metaCampaignPrefix: metaCampaignPrefix !== undefined ? (metaCampaignPrefix?.trim() || null) : existing.metaCampaignPrefix,
+        attivo: attivo !== undefined ? Boolean(attivo) : existing.attivo,
         // Multi-select USP: set() sostituisce completamente le relazioni esistenti
         ...(Array.isArray(uspIds) ? { usps: { set: uspIds.map((id: string) => ({ id })) } } : {}),
       },

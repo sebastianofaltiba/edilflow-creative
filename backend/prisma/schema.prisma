@@ -91,6 +91,7 @@ model Client {
   metaAdAccountId   String?                  // ID ad account FB — non unique, account condivisi tra più clienti
   metaAdAccountName String?                 // cache del nome dell'ad account per non ri-fetcharlo
   metaCampaignPrefix String?                // prefisso campagne per account condivisi (es. "GLD") — se valorizzato, sync filtra solo campagne che iniziano con questo prefisso
+  attivo            Boolean  @default(true)
   geoZone           GeoZone? @relation(fields: [geoZoneId], references: [id])
   geoZoneId         String?
   videos            VideoClient[]

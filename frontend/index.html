@@ -541,6 +541,8 @@
                 <option value="cpl_desc">CPL ↓</option>
                 <option value="clicks_desc">Click ↓</option>
                 <option value="ctr_desc">CTR ↓</option>
+                <option value="cpa_asc">CPA ↑ (più efficienti prima)</option>
+                <option value="cpa_desc">CPA ↓</option>
             </select>
         </div>
 
@@ -5791,6 +5793,8 @@ function sortClientiByKpi(clienti, mode) {
         leads_desc:  c => clientiKpisMap[c.id]?.leads ?? null,
         cpl_asc:     c => clientiKpisMap[c.id]?.cpl ?? null,
         cpl_desc:    c => clientiKpisMap[c.id]?.cpl ?? null,
+        cpa_asc:     c => clientiKpisMap[c.id]?.cpa ?? null,
+        cpa_desc:    c => clientiKpisMap[c.id]?.cpa ?? null,
     }[mode];
     if (!getter) return clienti;
     const desc = mode.endsWith('_desc');
@@ -5811,7 +5815,7 @@ function initKpiDateRange() {
         since.value = kpiDateRange.since;
         until.value = kpiDateRange.until;
     } else {
-        setKpiPreset(30, /* skipReload */ true);
+        setKpiPreset(7, /* skipReload */ true);
     }
 }
 
@@ -5876,7 +5880,37 @@ async function loadVideoKpis() {
     if (document.getElementById('page-libreria')?.classList.contains('active')) renderLibreria();
     if (document.getElementById('page-clienti')?.classList.contains('active'))  renderClienti();
     if (document.getElementById('page-video-detail')?.classList.contains('active')) renderVideoKpiSection();
+
+    // Arricchisci KPI clienti con appuntamenti GHL (async, aggiorna dopo)
+    loadClientiAppointments();
 }
+
+async function loadClientiAppointments() {
+    if (!kpiDateRange?.since || !kpiDateRange?.until) return;
+    const clientsWithCals = clientiList.filter(c => {
+        try {
+            const orari = c.orariAppuntamenti ? JSON.parse(c.orariAppuntamenti) : [];
+            return Array.isArray(orari) && orari.some(o => o.calendarioId);
+        } catch(_) { return false; }
+    });
+    if (!clientsWithCals.length) return;
+
+    const fetches = clientsWithCals.map(async (c) => {
+        try {
+            const orari = JSON.parse(c.orariAppuntamenti);
+            const calIds = orari.map(o => o.calendarioId).filter(Boolean);
+            if (!calIds.length) return;
+            const r = await fetch(`${API_BASE}/ghl/appointments-count?calendarIds=${encodeURIComponent(calIds.join(','))}&since=${kpiDateRange.since}&until=${kpiDateRange.until}`);
+            if (!r.ok) return;
+            const d = await r.json();
+            if (clientiKpisMap[c.id]) {
+                clientiKpisMap[c.id].appointments = d.total || 0;
+                clientiKpisMap[c.id].cpa = d.total > 0 ? clientiKpisMap[c.id].spend / d.total : null;
+            }
+        } catch(_) {}
+    });
+    await Promise.all(fetches);
+    if (document.getElementById('page-clienti')?.classList.contains('active')) renderClienti();
 
 // Formatters condivisi
 function kpiFmtMoney(v) { return new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(v || 0); }
@@ -5956,14 +5990,24 @@ function renderVideoKpiSection() {
     content.innerHTML = totalCards + breakdown;
 }
 
-// Render delle 5 mini-card KPI (Speso, Click, CTR, Risultati, CPL) — usate sia in
-// libreria che sulla card cliente. Versione "mini" della sezione del dettaglio video.
+// Render mini-card KPI — usate sia in libreria che sulla card cliente.
 function renderKpiMiniCards(k, opts = {}) {
     if (!k) return '';
     const subtitle = opts.subtitle || '';
+    const showAppt = opts.showAppointments !== false && k.appointments != null;
+    const cols = showAppt ? 7 : 5;
+    const apptCards = showAppt ? `
+                <div class="bg-blue-50 border border-blue-200 rounded-md px-2 py-1.5 text-center">
+                    <div class="text-[10px] text-blue-700 uppercase tracking-wide">App.</div>
+                    <div class="text-sm font-bold text-blue-800">${kpiFmtNum(k.appointments)}</div>
+                </div>
+                <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
+                    <div class="text-[10px] text-gray-500 uppercase tracking-wide">CPA</div>
+                    <div class="text-sm font-bold text-gray-900">${k.appointments > 0 ? kpiFmtMoney(k.spend / k.appointments) : '—'}</div>
+                </div>` : '';
     return `
         <div class="mt-2 pt-2 border-t border-gray-100">
-            <div class="grid grid-cols-5 gap-1.5">
+            <div class="grid grid-cols-${cols} gap-1.5">
                 <div class="bg-green-50 border border-green-200 rounded-md px-2 py-1.5 text-center">
                     <div class="text-[10px] text-green-700 uppercase tracking-wide">Risultati</div>
                     <div class="text-sm font-bold text-green-800">${kpiFmtNum(k.leads)}</div>
@@ -5983,7 +6027,7 @@ function renderKpiMiniCards(k, opts = {}) {
                 <div class="bg-gray-50 border border-gray-200 rounded-md px-2 py-1.5 text-center">
                     <div class="text-[10px] text-gray-500 uppercase tracking-wide">Click</div>
                     <div class="text-sm font-bold text-gray-900">${kpiFmtNum(k.clicks)}</div>
-                </div>
+                </div>${apptCards}
             </div>
             ${subtitle ? `<p class="text-[10px] text-gray-400 mt-1.5">${subtitle}</p>` : ''}
         </div>`;

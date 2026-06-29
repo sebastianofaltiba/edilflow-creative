@@ -22,10 +22,14 @@
 - [ ] Se account condiviso → impostare metaCampaignPrefix
 
 ## 3. Nomenclatura Facebook
-- [ ] Campagne: `Edilflow [YYYY/MM/DD] DCT | Lead | CBO | {body name}` (o con `| PREFIX |` se account condiviso)
-- [ ] Adset: `Form | Broad | age | Ita | indirizzo | Xkm` (pipe PRIMA di km!)
-- [ ] Ad: `{hook name} - {body name}` oppure `no hook - {body name}`
-- [ ] Body name: numero PRIMA poi nome, lowercase (es. "2 mista")
+- [ ] Campagne account singolo: `Edilflow [YYYY/MM/DD] DCT | Lead | CBO | {body name}`
+- [ ] Campagne account condiviso: `Edilflow [YYYY/MM/DD] DCT | Lead | CBO | PREFIX | {body name}`
+- [ ] Body name: SEMPRE numero PRIMA poi nome, lowercase (es. "5 sconti", "3 mista", "1.3 gruppo d'acquisto")
+- [ ] Adset raggio: `Form | Broad | age | Ita | INDIRIZZO | Xkm`
+- [ ] Adset regionale: `Form | Broad | age | Ita | INDIRIZZO | regioni/province`
+- [ ] Ad: `{hook} - {body name}` oppure `no hook - {body name}`
+- [ ] Hook NON ha numeri — usare il nome esatto dalla libreria Hook (es. "vetro rotto", NON "vetro rotto 5")
+- [ ] Dopo il rename, SEMPRE rileggere TUTTO da Facebook API per verificare
 
 ## 4. Video body in libreria
 ### PRIMA di importare, per OGNI body:

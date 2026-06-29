@@ -11,6 +11,12 @@
     <!-- Chart.js per il grafico KPI giornaliere -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <style>
+        /* Mappa clienti: angoli arrotondati senza overflow-hidden (che taglia i tooltip) */
+        #clienti-map-wrapper { overflow: visible; position: relative; }
+        #clienti-map { border-radius: 8px; overflow: hidden; }
+        /* Tooltip sempre visibile sopra tutto */
+        .leaflet-tooltip-cliente { z-index: 1000 !important; }
+
         .modal-overlay {
             display: none;
             position: fixed;
@@ -494,7 +500,7 @@
             </div>
         </div>
         <!-- Mappa Italia con tutti i clienti geolocalizzati -->
-        <div id="clienti-map-wrapper" class="mb-6 rounded-lg overflow-hidden border border-gray-200" style="display:none;">
+        <div id="clienti-map-wrapper" class="mb-6 rounded-lg border border-gray-200" style="display:none;">
             <div id="clienti-map" style="height: 320px; background:#f3f4f6;"></div>
         </div>
 
@@ -4133,11 +4139,13 @@ function renderClientiMap() {
         const raggio = (c.raggioKm || 30) * 1000;
         const circle = L.circle([lat, lon], {
             radius: raggio,
-            color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.10, weight: 1.5,
+            color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.08, weight: 1, opacity: 0.4,
         }).addTo(_clientiLeafletMap);
         const marker = L.marker([lat, lon]).addTo(_clientiLeafletMap);
         marker.bindTooltip(buildClienteMapTooltip(c), { direction: 'top', offset: [0, -10], className: 'leaflet-tooltip-cliente', sticky: false });
         marker.on('click', () => openClienteDetail(c.id));
+        marker.on('mouseover', () => { circle.setStyle({ fillOpacity: 0.25, weight: 2.5, opacity: 1, color: '#1d4ed8' }); circle.bringToFront(); });
+        marker.on('mouseout',  () => { circle.setStyle({ fillOpacity: 0.08, weight: 1, opacity: 0.4, color: '#2563eb' }); });
         _clientiLayers.push(circle, marker);
         bounds.push([lat, lon]);
     }

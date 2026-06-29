@@ -5418,7 +5418,7 @@ async function loadGhlAppointmentsTotal(totSpend) {
         if (elCpa) elCpa.textContent = '—';
         return;
     }
-    const range = getMetaDateRange();
+    const range = getDateRange();
     const url = `${API_BASE}/ghl/appointments-count?calendarIds=${encodeURIComponent(calIds.join(','))}&since=${range.since}&until=${range.until}`;
     console.log('GHL fetch:', url);
     try {

@@ -5911,6 +5911,7 @@ async function loadClientiAppointments() {
     });
     await Promise.all(fetches);
     if (document.getElementById('page-clienti')?.classList.contains('active')) renderClienti();
+}
 
 // Formatters condivisi
 function kpiFmtMoney(v) { return new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(v || 0); }

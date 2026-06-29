@@ -4069,6 +4069,8 @@ function renderClienti() {
     const kpiBlock = (c) => {
         const k = clientiKpisMap[c.id];
         if (!k) return '';
+        if (k.appointments == null) k.appointments = 0;
+        if (k.cpa == null) k.cpa = null;
         const sub = k.videoCount === 1 ? '1 video attivo' : `${k.videoCount} video attivi`;
         return renderKpiMiniCards(k, { subtitle: sub });
     };
@@ -5893,8 +5895,10 @@ async function loadClientiAppointments() {
             return Array.isArray(orari) && orari.some(o => o.calendarioId);
         } catch(_) { return false; }
     });
+    console.log('GHL loadClientiAppointments:', clientsWithCals.length, 'clients with calendars');
     if (!clientsWithCals.length) return;
 
+    let updated = 0;
     const fetches = clientsWithCals.map(async (c) => {
         try {
             const orari = JSON.parse(c.orariAppuntamenti);
@@ -5903,14 +5907,17 @@ async function loadClientiAppointments() {
             const r = await fetch(`${API_BASE}/ghl/appointments-count?calendarIds=${encodeURIComponent(calIds.join(','))}&since=${kpiDateRange.since}&until=${kpiDateRange.until}`);
             if (!r.ok) return;
             const d = await r.json();
-            if (clientiKpisMap[c.id]) {
-                clientiKpisMap[c.id].appointments = d.total || 0;
-                clientiKpisMap[c.id].cpa = d.total > 0 ? clientiKpisMap[c.id].spend / d.total : null;
-            }
-        } catch(_) {}
+            const tot = d.total || 0;
+            if (!clientiKpisMap[c.id]) clientiKpisMap[c.id] = { spend: 0, clicks: 0, impressions: 0, leads: 0, ctr: 0, cpl: null };
+            clientiKpisMap[c.id].appointments = tot;
+            clientiKpisMap[c.id].cpa = tot > 0 ? (clientiKpisMap[c.id].spend || 0) / tot : null;
+            updated++;
+            console.log('GHL', c.nome, '→', tot, 'appointments');
+        } catch(e) { console.error('GHL error for', c.nome, e); }
     });
     await Promise.all(fetches);
-    if (document.getElementById('page-clienti')?.classList.contains('active')) renderClienti();
+    console.log('GHL done, updated', updated, 'clients');
+    if (updated > 0 && document.getElementById('page-clienti')?.classList.contains('active')) renderClienti();
 }
 
 // Formatters condivisi

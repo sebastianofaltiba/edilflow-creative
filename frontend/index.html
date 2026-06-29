@@ -11,10 +11,10 @@
     <!-- Chart.js per il grafico KPI giornaliere -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <style>
-        /* Mappa clienti: angoli arrotondati senza overflow-hidden (che taglia i tooltip) */
+        /* Mappa clienti: tooltip deve uscire dal contenitore */
         #clienti-map-wrapper { overflow: visible; position: relative; }
-        #clienti-map { border-radius: 8px; overflow: hidden; }
-        /* Tooltip sempre visibile sopra tutto */
+        #clienti-map { border-radius: 8px; overflow: visible !important; }
+        #clienti-map .leaflet-tile-pane { clip-path: inset(0 round 8px); }
         .leaflet-tooltip-cliente { z-index: 1000 !important; }
 
         .modal-overlay {

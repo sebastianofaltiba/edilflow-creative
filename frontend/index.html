@@ -5294,14 +5294,14 @@ function renderCurrentMetaLevel() {
         <th class="py-2.5 px-3 font-medium text-gray-600 w-16">Stato</th>
         ${showThumbnail ? '<th class="py-2.5 px-3 font-medium text-gray-600 w-20">Anteprima</th>' : ''}
         <th class="${thCls} text-left" onclick="toggleMetaSort('name')">Nome${sortIndicator('name')}</th>
-        ${showBudget ? `<th class="${thCls} text-right" onclick="toggleMetaSort('budget')">Budget/g${sortIndicator('budget')}</th>` : ''}
-        <th class="${thCls} text-right" onclick="toggleMetaSort('spend')">Speso${sortIndicator('spend')}</th>
-        <th class="${thCls} text-right" onclick="toggleMetaSort('clicks')">Click${sortIndicator('clicks')}</th>
-        <th class="${thCls} text-right" onclick="toggleMetaSort('ctr')">CTR${sortIndicator('ctr')}</th>
-        <th class="${thCls} text-right" onclick="toggleMetaSort('leads')">Risultati${sortIndicator('leads')}</th>
-        <th class="${thCls} text-right" onclick="toggleMetaSort('cpl')">CPL${sortIndicator('cpl')}</th>
-        <th class="${thCls} text-right" onclick="toggleMetaSort('appointments')">Appuntamenti${sortIndicator('appointments')}</th>
-        <th class="${thCls} text-right" onclick="toggleMetaSort('cpa')">CPA${sortIndicator('cpa')}</th>
+        ${showBudget ? `<th class="${thCls} text-center" onclick="toggleMetaSort('budget')">Budget/g${sortIndicator('budget')}</th>` : ''}
+        <th class="${thCls} text-center" onclick="toggleMetaSort('spend')">Speso${sortIndicator('spend')}</th>
+        <th class="${thCls} text-center" onclick="toggleMetaSort('clicks')">Click${sortIndicator('clicks')}</th>
+        <th class="${thCls} text-center" onclick="toggleMetaSort('ctr')">CTR${sortIndicator('ctr')}</th>
+        <th class="${thCls} text-center" onclick="toggleMetaSort('leads')">Risultati${sortIndicator('leads')}</th>
+        <th class="${thCls} text-center" onclick="toggleMetaSort('cpl')">CPL${sortIndicator('cpl')}</th>
+        <th class="${thCls} text-center" onclick="toggleMetaSort('appointments')">Appuntamenti${sortIndicator('appointments')}</th>
+        <th class="${thCls} text-center" onclick="toggleMetaSort('cpa')">CPA${sortIndicator('cpa')}</th>
     `;
 
     if (metaSortCol) items = sortMetaItems(items, metaSortCol, metaSortDir);
@@ -5353,14 +5353,14 @@ function renderCurrentMetaLevel() {
                 <p class="${nameClass} truncate max-w-md" title="${escHtml(item.name)}">${item.libraryStatus === 'pending' ? '<span class="inline-block w-2 h-2 rounded-full bg-red-500 mr-1.5" title="Non sincronizzata"></span>' : ''}${escHtml(item.name)}</p>
                 ${issue ? `<p class="text-xs text-yellow-700 mt-0.5">⚠ ${escHtml(item.effectiveStatus)}</p>` : ''}
             </td>
-            ${showBudget ? `<td class="py-3 px-3 text-right text-gray-700">${fmtMoney(item.dailyBudget)}</td>` : ''}
-            <td class="py-3 px-3 text-right text-gray-700">${fmtMoney(item.spend)}</td>
-            <td class="py-3 px-3 text-right text-gray-700">${fmtNum(item.clicks)}</td>
-            <td class="py-3 px-3 text-right text-gray-700">${fmtPct(item.ctr)}</td>
-            <td class="py-3 px-3 text-right font-semibold text-gray-900">${fmtNum(item.leads)}</td>
-            <td class="py-3 px-3 text-right text-gray-700">${item.leads > 0 ? fmtMoney(item.spend / item.leads) : '—'}</td>
-            <td class="py-3 px-3 text-right text-gray-400">—</td>
-            <td class="py-3 px-3 text-right text-gray-400">—</td>
+            ${showBudget ? `<td class="py-3 px-3 text-center text-gray-700">${fmtMoney(item.dailyBudget)}</td>` : ''}
+            <td class="py-3 px-3 text-center text-gray-700">${fmtMoney(item.spend)}</td>
+            <td class="py-3 px-3 text-center text-gray-700">${fmtNum(item.clicks)}</td>
+            <td class="py-3 px-3 text-center text-gray-700">${fmtPct(item.ctr)}</td>
+            <td class="py-3 px-3 text-center font-semibold text-gray-900">${fmtNum(item.leads)}</td>
+            <td class="py-3 px-3 text-center text-gray-700">${item.leads > 0 ? fmtMoney(item.spend / item.leads) : '—'}</td>
+            <td class="py-3 px-3 text-center text-gray-400">—</td>
+            <td class="py-3 px-3 text-center text-gray-400">—</td>
         </tr>`;
     }).join('');
 
@@ -5379,14 +5379,14 @@ function renderCurrentMetaLevel() {
         <td class="py-2.5 px-3"></td>
         ${showThumbnail ? '<td class="py-2.5 px-3"></td>' : ''}
         <td class="py-2.5 px-3 text-left text-gray-700">Totale</td>
-        ${showBudget ? `<td class="py-2.5 px-3 text-right text-gray-700">${fmtMoney(totBudget)}</td>` : ''}
-        <td class="py-2.5 px-3 text-right text-gray-700">${fmtMoney(totSpend)}</td>
-        <td class="py-2.5 px-3 text-right text-gray-700">${fmtNum(totClicks)}</td>
-        <td class="py-2.5 px-3 text-right text-gray-700">${avgCtr > 0 ? fmtPct(avgCtr) : '—'}</td>
-        <td class="py-2.5 px-3 text-right text-gray-900">${fmtNum(totLeads)}</td>
-        <td class="py-2.5 px-3 text-right text-gray-700">${totCpl > 0 ? fmtMoney(totCpl) : '—'}</td>
-        <td class="py-2.5 px-3 text-right text-gray-700" id="tot-appointments">…</td>
-        <td class="py-2.5 px-3 text-right text-gray-700" id="tot-cpa">…</td>
+        ${showBudget ? `<td class="py-2.5 px-3 text-center text-gray-700">${fmtMoney(totBudget)}</td>` : ''}
+        <td class="py-2.5 px-3 text-center text-gray-700">${fmtMoney(totSpend)}</td>
+        <td class="py-2.5 px-3 text-center text-gray-700">${fmtNum(totClicks)}</td>
+        <td class="py-2.5 px-3 text-center text-gray-700">${avgCtr > 0 ? fmtPct(avgCtr) : '—'}</td>
+        <td class="py-2.5 px-3 text-center text-gray-900">${fmtNum(totLeads)}</td>
+        <td class="py-2.5 px-3 text-center text-gray-700">${totCpl > 0 ? fmtMoney(totCpl) : '—'}</td>
+        <td class="py-2.5 px-3 text-center text-gray-700" id="tot-appointments">…</td>
+        <td class="py-2.5 px-3 text-center text-gray-700" id="tot-cpa">…</td>
     </tr>`;
 
     listEl.innerHTML = `

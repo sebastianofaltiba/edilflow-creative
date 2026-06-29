@@ -5403,7 +5403,10 @@ function renderCurrentMetaLevel() {
         </div>
     `;
 
-    if (metaLevel === 'campaigns') loadGhlAppointmentsTotal(totSpend);
+    if (metaLevel === 'campaigns') {
+        const allSpend = (metaData.items || []).reduce((s, i) => s + (i.spend || 0), 0);
+        loadGhlAppointmentsTotal(allSpend);
+    }
 }
 
 async function loadGhlAppointmentsTotal(totSpend) {

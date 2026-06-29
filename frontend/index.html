@@ -5359,8 +5359,8 @@ function renderCurrentMetaLevel() {
             <td class="py-3 px-3 text-right text-gray-700">${fmtPct(item.ctr)}</td>
             <td class="py-3 px-3 text-right font-semibold text-gray-900">${fmtNum(item.leads)}</td>
             <td class="py-3 px-3 text-right text-gray-700">${item.leads > 0 ? fmtMoney(item.spend / item.leads) : '—'}</td>
-            <td class="py-3 px-3 text-right text-gray-700">${fmtNum(item.appointments || 0)}</td>
-            <td class="py-3 px-3 text-right text-gray-700">${(item.appointments || 0) > 0 ? fmtMoney(item.spend / item.appointments) : '—'}</td>
+            <td class="py-3 px-3 text-right text-gray-400">—</td>
+            <td class="py-3 px-3 text-right text-gray-400">—</td>
         </tr>`;
     }).join('');
 
@@ -5374,7 +5374,6 @@ function renderCurrentMetaLevel() {
     const avgCtr = totClicks > 0 && items.reduce((s, i) => s + (i.spend || 0), 0) > 0
         ? items.reduce((s, i) => s + (parseFloat(i.ctr) || 0), 0) / items.filter(i => parseFloat(i.ctr) > 0).length : 0;
     const totCpl = totLeads > 0 ? totSpend / totLeads : 0;
-    const totAppointments = items.reduce((s, i) => s + (i.appointments || 0), 0);
     const totBudget = showBudget ? items.reduce((s, i) => s + (i.dailyBudget || 0), 0) : 0;
     const totalsRow = `<tr class="bg-gray-50 font-semibold border-t-2 border-gray-300">
         <td class="py-2.5 px-3"></td>
@@ -5386,8 +5385,8 @@ function renderCurrentMetaLevel() {
         <td class="py-2.5 px-3 text-right text-gray-700">${avgCtr > 0 ? fmtPct(avgCtr) : '—'}</td>
         <td class="py-2.5 px-3 text-right text-gray-900">${fmtNum(totLeads)}</td>
         <td class="py-2.5 px-3 text-right text-gray-700">${totCpl > 0 ? fmtMoney(totCpl) : '—'}</td>
-        <td class="py-2.5 px-3 text-right text-gray-700">${fmtNum(totAppointments)}</td>
-        <td class="py-2.5 px-3 text-right text-gray-700">${totAppointments > 0 ? fmtMoney(totSpend / totAppointments) : '—'}</td>
+        <td class="py-2.5 px-3 text-right text-gray-700" id="tot-appointments">…</td>
+        <td class="py-2.5 px-3 text-right text-gray-700" id="tot-cpa">…</td>
     </tr>`;
 
     listEl.innerHTML = `
@@ -5399,7 +5398,38 @@ function renderCurrentMetaLevel() {
             </table>
         </div>
     `;
+
+    if (metaLevel === 'campaigns') loadGhlAppointmentsTotal(totSpend);
 }
+
+async function loadGhlAppointmentsTotal(totSpend) {
+    const c = clientiList.find(x => x.id === editingClienteId);
+    if (!c) return;
+    let calIds = [];
+    try {
+        const orari = c.orariAppuntamenti ? JSON.parse(c.orariAppuntamenti) : [];
+        if (Array.isArray(orari)) calIds = orari.map(o => o.calendarioId).filter(Boolean);
+    } catch(_) {}
+    const elApp = document.getElementById('tot-appointments');
+    const elCpa = document.getElementById('tot-cpa');
+    if (!calIds.length) {
+        if (elApp) elApp.textContent = '—';
+        if (elCpa) elCpa.textContent = '—';
+        return;
+    }
+    const range = getMetaDateRange();
+    try {
+        const r = await fetch(`${API_BASE}/ghl/appointments-count?calendarIds=${encodeURIComponent(calIds.join(','))}&since=${range.since}&until=${range.until}`);
+        if (!r.ok) throw new Error();
+        const d = await r.json();
+        const tot = d.total || 0;
+        const fmtMoney = v => new Intl.NumberFormat('it-IT', { style: 'currency', currency: metaAccountCurrency || 'EUR', maximumFractionDigits: 2 }).format(v);
+        if (elApp) elApp.textContent = new Intl.NumberFormat('it-IT').format(tot);
+        if (elCpa) elCpa.textContent = tot > 0 ? fmtMoney(totSpend / tot) : '—';
+    } catch(e) {
+        if (elApp) elApp.textContent = '⚠';
+        if (elCpa) elCpa.textContent = '⚠';
+    }
 
 // Conferma + scollega una campagna linkata (passa a pending, libera il video)
 function confirmScollegaCampagna(fbCampaignId, videoName) {

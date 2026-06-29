@@ -13,9 +13,13 @@
     <style>
         /* Mappa clienti: tooltip deve uscire dal contenitore */
         #clienti-map-wrapper { overflow: visible; position: relative; }
-        #clienti-map { border-radius: 8px; overflow: visible !important; }
-        #clienti-map .leaflet-tile-pane { clip-path: inset(0 round 8px); }
-        .leaflet-tooltip-cliente { z-index: 1000 !important; }
+        #clienti-map { border-radius: 8px; overflow: hidden; }
+        #clienti-map-float-tooltip {
+            position: fixed; z-index: 9999; pointer-events: none; display: none;
+            background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
+            padding: 8px 12px; box-shadow: 0 2px 8px rgba(0,0,0,.15);
+            font-size: 13px; line-height: 1.4; max-width: 280px;
+        }
 
         .modal-overlay {
             display: none;
@@ -4143,10 +4147,22 @@ function renderClientiMap() {
             color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.08, weight: 1, opacity: 0.4,
         }).addTo(_clientiLeafletMap);
         const marker = L.marker([lat, lon]).addTo(_clientiLeafletMap);
-        marker.bindTooltip(buildClienteMapTooltip(c), { direction: 'top', offset: [0, -10], className: 'leaflet-tooltip-cliente', sticky: false });
+        marker._tooltipHtml = buildClienteMapTooltip(c);
         marker.on('click', () => openClienteDetail(c.id));
-        marker.on('mouseover', () => { circle.setStyle({ fillOpacity: 0.25, weight: 2.5, opacity: 1, color: '#1d4ed8' }); circle.bringToFront(); });
-        marker.on('mouseout',  () => { circle.setStyle({ fillOpacity: 0.08, weight: 1, opacity: 0.4, color: '#2563eb' }); });
+        marker.on('mouseover', (e) => {
+            circle.setStyle({ fillOpacity: 0.25, weight: 2.5, opacity: 1, color: '#1d4ed8' }); circle.bringToFront();
+            const tt = document.getElementById('clienti-map-float-tooltip');
+            tt.innerHTML = marker._tooltipHtml;
+            tt.style.display = 'block';
+            const pt = _clientiLeafletMap.latLngToContainerPoint(e.latlng);
+            const mapRect = mapEl.getBoundingClientRect();
+            tt.style.left = (mapRect.left + pt.x) + 'px';
+            tt.style.top = (mapRect.top + pt.y - tt.offsetHeight - 16) + 'px';
+        });
+        marker.on('mouseout',  () => {
+            circle.setStyle({ fillOpacity: 0.08, weight: 1, opacity: 0.4, color: '#2563eb' });
+            document.getElementById('clienti-map-float-tooltip').style.display = 'none';
+        });
         _clientiLayers.push(circle, marker);
         bounds.push([lat, lon]);
     }
@@ -6216,5 +6232,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 </script>
+<div id="clienti-map-float-tooltip"></div>
 </body>
 </html>

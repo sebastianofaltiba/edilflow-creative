@@ -5735,7 +5735,7 @@ async function applySyncSuccess(data, matchSource) {
 // KPI VIDEO (globali, condivisi tra Libreria e Dettaglio video)
 // ============================================================
 // State: range date salvato in localStorage, cache delle KPI per video.
-let kpiDateRange = JSON.parse(localStorage.getItem('kpiDateRange') || 'null');
+let kpiDateRange = null;
 let videoKpisMap = {};  // { videoId: { spend, clicks, ctr, leads, cpl, campaignCount, clients: [...] } }
 let clientiKpisMap = {}; // { clientId: { spend, clicks, ctr, leads, cpl, videoCount, videos: [...] } }
 

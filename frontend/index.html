@@ -3925,13 +3925,11 @@ let clientiList = [];
 
 async function loadClienti() {
     const container = document.getElementById('clienti-container');
-    const countEl   = document.getElementById('clienti-count');
     container.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Caricamento...</p>';
     try {
         const resp = await fetch(API_BASE + '/clienti');
         if (!resp.ok) throw new Error('Errore ' + resp.status);
         clientiList = await resp.json();
-        countEl.textContent = clientiList.length === 0 ? '' : clientiList.length + ' cliente' + (clientiList.length !== 1 ? 'i' : '');
         renderClienti();
         updateClientiNavDot();
     } catch(e) {

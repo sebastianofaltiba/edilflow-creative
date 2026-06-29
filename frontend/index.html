@@ -5404,29 +5404,37 @@ function renderCurrentMetaLevel() {
 
 async function loadGhlAppointmentsTotal(totSpend) {
     const c = clientiList.find(x => x.id === editingClienteId);
-    if (!c) return;
+    if (!c) { console.log('GHL: client not found'); return; }
     let calIds = [];
     try {
         const orari = c.orariAppuntamenti ? JSON.parse(c.orariAppuntamenti) : [];
         if (Array.isArray(orari)) calIds = orari.map(o => o.calendarioId).filter(Boolean);
     } catch(_) {}
-    const elApp = document.getElementById('tot-appointments');
-    const elCpa = document.getElementById('tot-cpa');
+    console.log('GHL calIds:', calIds);
     if (!calIds.length) {
+        const elApp = document.getElementById('tot-appointments');
+        const elCpa = document.getElementById('tot-cpa');
         if (elApp) elApp.textContent = '—';
         if (elCpa) elCpa.textContent = '—';
         return;
     }
     const range = getMetaDateRange();
+    const url = `${API_BASE}/ghl/appointments-count?calendarIds=${encodeURIComponent(calIds.join(','))}&since=${range.since}&until=${range.until}`;
+    console.log('GHL fetch:', url);
     try {
-        const r = await fetch(`${API_BASE}/ghl/appointments-count?calendarIds=${encodeURIComponent(calIds.join(','))}&since=${range.since}&until=${range.until}`);
-        if (!r.ok) throw new Error();
+        const r = await fetch(url);
         const d = await r.json();
+        console.log('GHL response:', d);
         const tot = d.total || 0;
         const fmtMoney = v => new Intl.NumberFormat('it-IT', { style: 'currency', currency: metaAccountCurrency || 'EUR', maximumFractionDigits: 2 }).format(v);
+        const elApp = document.getElementById('tot-appointments');
+        const elCpa = document.getElementById('tot-cpa');
         if (elApp) elApp.textContent = new Intl.NumberFormat('it-IT').format(tot);
         if (elCpa) elCpa.textContent = tot > 0 ? fmtMoney(totSpend / tot) : '—';
     } catch(e) {
+        console.error('GHL error:', e);
+        const elApp = document.getElementById('tot-appointments');
+        const elCpa = document.getElementById('tot-cpa');
         if (elApp) elApp.textContent = '⚠';
         if (elCpa) elCpa.textContent = '⚠';
     }

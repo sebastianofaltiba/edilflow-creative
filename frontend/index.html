@@ -2879,6 +2879,7 @@ function renderAttori() {
     if (searchAttori)       filteredActors = filteredActors.filter(a => (a.name || '').toLowerCase().includes(searchAttori));
     if (filterAttoriGender) filteredActors = filteredActors.filter(a => a.gender === filterAttoriGender);
     if (filterAttoriRegion) filteredActors = filteredActors.filter(a => a.region === filterAttoriRegion);
+    filteredActors = filteredActors.slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
     if (!filteredActors.length) {
         cont.innerHTML = '<p class="text-gray-400 text-sm text-center py-12">Nessun attore corrisponde ai filtri.</p>';

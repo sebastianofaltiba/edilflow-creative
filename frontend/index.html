@@ -5278,6 +5278,8 @@ function renderCurrentMetaLevel() {
         <th class="${thCls} text-right" onclick="toggleMetaSort('ctr')">CTR${sortIndicator('ctr')}</th>
         <th class="${thCls} text-right" onclick="toggleMetaSort('leads')">Risultati${sortIndicator('leads')}</th>
         <th class="${thCls} text-right" onclick="toggleMetaSort('cpl')">CPL${sortIndicator('cpl')}</th>
+        <th class="${thCls} text-right" onclick="toggleMetaSort('appointments')">Appuntamenti${sortIndicator('appointments')}</th>
+        <th class="${thCls} text-right" onclick="toggleMetaSort('cpa')">CPA${sortIndicator('cpa')}</th>
     `;
 
     if (metaSortCol) items = sortMetaItems(items, metaSortCol, metaSortDir);
@@ -5335,6 +5337,8 @@ function renderCurrentMetaLevel() {
             <td class="py-3 px-3 text-right text-gray-700">${fmtPct(item.ctr)}</td>
             <td class="py-3 px-3 text-right font-semibold text-gray-900">${fmtNum(item.leads)}</td>
             <td class="py-3 px-3 text-right text-gray-700">${item.leads > 0 ? fmtMoney(item.spend / item.leads) : '—'}</td>
+            <td class="py-3 px-3 text-right text-gray-700">${fmtNum(item.appointments || 0)}</td>
+            <td class="py-3 px-3 text-right text-gray-700">${(item.appointments || 0) > 0 ? fmtMoney(item.spend / item.appointments) : '—'}</td>
         </tr>`;
     }).join('');
 
@@ -5348,6 +5352,7 @@ function renderCurrentMetaLevel() {
     const avgCtr = totClicks > 0 && items.reduce((s, i) => s + (i.spend || 0), 0) > 0
         ? items.reduce((s, i) => s + (parseFloat(i.ctr) || 0), 0) / items.filter(i => parseFloat(i.ctr) > 0).length : 0;
     const totCpl = totLeads > 0 ? totSpend / totLeads : 0;
+    const totAppointments = items.reduce((s, i) => s + (i.appointments || 0), 0);
     const totBudget = showBudget ? items.reduce((s, i) => s + (i.dailyBudget || 0), 0) : 0;
     const totalsRow = `<tr class="bg-gray-50 font-semibold border-t-2 border-gray-300">
         <td class="py-2.5 px-3"></td>
@@ -5359,6 +5364,8 @@ function renderCurrentMetaLevel() {
         <td class="py-2.5 px-3 text-right text-gray-700">${avgCtr > 0 ? fmtPct(avgCtr) : '—'}</td>
         <td class="py-2.5 px-3 text-right text-gray-900">${fmtNum(totLeads)}</td>
         <td class="py-2.5 px-3 text-right text-gray-700">${totCpl > 0 ? fmtMoney(totCpl) : '—'}</td>
+        <td class="py-2.5 px-3 text-right text-gray-700">${fmtNum(totAppointments)}</td>
+        <td class="py-2.5 px-3 text-right text-gray-700">${totAppointments > 0 ? fmtMoney(totSpend / totAppointments) : '—'}</td>
     </tr>`;
 
     listEl.innerHTML = `

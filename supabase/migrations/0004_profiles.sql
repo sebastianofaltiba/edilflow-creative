@@ -49,6 +49,12 @@ security definer
 set search_path = public
 as $$
 begin
+  -- auth.uid() è NULL fuori dal contesto Supabase Auth (connessione diretta
+  -- psql/service role): raggiungerlo richiede comunque la password del DB,
+  -- quindi è già un canale privilegiato — bypassa il controllo.
+  if auth.uid() is null then
+    return new;
+  end if;
   if public.is_owner_or_admin() then
     return new;
   end if;

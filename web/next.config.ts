@@ -11,6 +11,13 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.join(__dirname),
   },
+  // ffmpeg-static ships a native binary (node_modules/ffmpeg-static/ffmpeg) that
+  // Next.js's output file tracer misses because it's referenced via a runtime
+  // string path, not a require()/import — without this it's absent on Vercel
+  // and spawn() fails with ENOENT.
+  outputFileTracingIncludes: {
+    "/api/**/*": ["./node_modules/ffmpeg-static/**"],
+  },
   async redirects() {
     return [
       {

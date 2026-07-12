@@ -1,0 +1,14 @@
+{
+  "framework": "nextjs",
+  "functions": {
+    "src/app/api/videos/upload/route.ts": {
+      "maxDuration": 300
+    },
+    "src/app/api/videos/[id]/retry-analysis/route.ts": {
+      "maxDuration": 300
+    },
+    "src/app/api/meta/campaign-link/[fbCampaignId]/link-by-fb-video/route.ts": {
+      "maxDuration": 300
+    }
+  }
+}

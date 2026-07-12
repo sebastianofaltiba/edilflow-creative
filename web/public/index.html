@@ -6506,7 +6506,10 @@ async function selectMetaAdAccount(id, name) {
 // ============================================================
 // INIT — al caricamento: carica libreria + ricostruisci widget da video pending
 // ============================================================
-document.addEventListener('DOMContentLoaded', async () => {
+let appInitialized = false;
+async function initApp() {
+    if (appInitialized) return;
+    appInitialized = true;
     // Dirty-form: ogni modifica nel form scheda cliente marca lo state come "sporco"
     const clienteDetailPage = document.getElementById('page-cliente-detail');
     if (clienteDetailPage) {
@@ -6560,7 +6563,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderUploadWidget();
         openUploadWidget();
     }
-});
+}
+
+document.addEventListener('DOMContentLoaded', checkAuth);
 </script>
 <div id="clienti-map-float-tooltip"></div>
 </div><!-- /#app-container -->

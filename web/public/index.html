@@ -1688,6 +1688,120 @@
 const API_BASE = '/api';
 const seasonLabels = { winter: 'Inverno', spring: 'Primavera', summer: 'Estate', fall: 'Autunno' };
 
+// ============================================================
+// SUPABASE AUTH
+// ============================================================
+// createBrowserClient (non createClient di supabase-js puro!) salva la
+// sessione nei cookie con lo schema che i Route Handler Next.js si
+// aspettano — con localStorage le API vedrebbero sempre 401.
+let supabaseClient = null;
+let currentUser = null;
+let currentProfile = null;
+
+async function getSupabaseClient() {
+    if (supabaseClient) return supabaseClient;
+    // Versione allineata a quella installata in web/package.json (@supabase/ssr) —
+    // deve coincidere con quella usata server-side in web/src/lib/supabase/server.ts,
+    // altrimenti il formato di codifica/chunking dei cookie di sessione può differire
+    // tra le versioni e il server non riuscirebbe a decodificare la sessione.
+    const { createBrowserClient } = await import('https://esm.sh/@supabase/ssr@0.12.0');
+    supabaseClient = createBrowserClient(
+        'https://fopmngcdguavazotfygu.supabase.co',
+        'sb_publishable_KzEAw2ax6_k_hd2mnUueUg_cYhzFu_o'
+    );
+    return supabaseClient;
+}
+
+async function checkAuth() {
+    const supabase = await getSupabaseClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+        showLogin();
+        return;
+    }
+    currentUser = session.user;
+    const { data: profile } = await supabase.from('profiles').select('*').eq('id', currentUser.id).single();
+    if (!profile || !profile.attivo) {
+        showLogin();
+        return;
+    }
+    currentProfile = profile;
+    showApp();
+}
+
+function showLogin() {
+    currentUser = null;
+    currentProfile = null;
+    document.getElementById('page-login').style.display = 'flex';
+    document.getElementById('app-container').style.display = 'none';
+}
+
+function showApp() {
+    document.getElementById('page-login').style.display = 'none';
+    document.getElementById('app-container').style.display = '';
+    updateNavForRole();
+    initApp();
+}
+
+async function handleLogin(e) {
+    e.preventDefault();
+    const email = document.getElementById('login-email').value;
+    const password = document.getElementById('login-password').value;
+    const errEl = document.getElementById('login-error');
+    const btn = document.getElementById('login-btn');
+    errEl.classList.add('hidden');
+    btn.disabled = true;
+    btn.textContent = 'Accesso in corso...';
+    try {
+        const supabase = await getSupabaseClient();
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) {
+            errEl.textContent = 'Credenziali non valide';
+            errEl.classList.remove('hidden');
+            return;
+        }
+        currentUser = data.user;
+        const { data: profile } = await supabase.from('profiles').select('*').eq('id', currentUser.id).single();
+        if (!profile || !profile.attivo) {
+            errEl.textContent = 'Utente non autorizzato';
+            errEl.classList.remove('hidden');
+            await supabase.auth.signOut();
+            return;
+        }
+        currentProfile = profile;
+        showApp();
+    } catch (err) {
+        errEl.textContent = 'Errore di connessione';
+        errEl.classList.remove('hidden');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Accedi';
+    }
+}
+
+async function handleLogout() {
+    const supabase = await getSupabaseClient();
+    await supabase.auth.signOut();
+    showLogin();
+}
+
+function updateNavForRole() {
+    if (!currentProfile) return;
+    const role = currentProfile.ruolo;
+    const navItems = {
+        'nav-hook': ['owner', 'admin', 'advertiser'],
+        'nav-libreria': ['owner', 'admin', 'advertiser'],
+        'nav-attori': ['owner', 'admin', 'advertiser'],
+        'nav-usp': ['owner', 'admin', 'advertiser'],
+        'nav-clienti': ['owner', 'admin', 'pm', 'advertiser', 'setter'],
+        'nav-settings': ['owner', 'admin'],
+    };
+    for (const [id, roles] of Object.entries(navItems)) {
+        const el = document.getElementById(id);
+        if (el) el.style.display = roles.includes(role) ? '' : 'none';
+    }
+}
+
 // -------- Dati caricati (riferiti per indice per evitare problemi con apostrofi) --------
 let loadedActors = [];
 let loadedUsps   = [];

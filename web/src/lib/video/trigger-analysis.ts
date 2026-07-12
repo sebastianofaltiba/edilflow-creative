@@ -11,7 +11,9 @@ export async function triggerAnalysis(
   preSelectedActorIds?: string[]
 ) {
   try {
+    console.log(`⏳ [checkpoint] triggerAnalysis start for video ${videoId}`);
     const videoUrl = await getSignedStorageUrl(supabase, storageUrl);
+    console.log(`✓ [checkpoint] got signed URL`);
 
     const { data: usps } = await supabase.from("usps").select("label, description");
     const uspOptions = await Promise.all(
@@ -34,7 +36,9 @@ export async function triggerAnalysis(
     let candidates: ActorCandidate[] = [];
     if (!(preSelectedActorIds && preSelectedActorIds.length > 0)) {
       try {
+        console.log(`⏳ [checkpoint] detectActorCandidates start`);
         candidates = await detectActorCandidates(supabase, videoUrl, videoId);
+        console.log(`✓ [checkpoint] detectActorCandidates done (${candidates.length} candidates)`);
       } catch (err) {
         console.warn(`⚠️  Face recognition failed for ${videoId}, proceeding without:`, err);
       }
@@ -56,7 +60,9 @@ export async function triggerAnalysis(
     const partialData: { usp?: string } = {};
     if (preSelectedUsp) partialData.usp = preSelectedUsp;
 
+    console.log(`⏳ [checkpoint] analyzeVideo (Gemini) start`);
     const analysis: any = await analyzeVideo(videoUrl, uspOptions, candidatePhotos, partialData);
+    console.log(`✓ [checkpoint] analyzeVideo (Gemini) done`);
 
     const candidateAnalysisById = new Map((analysis.candidateAnalysis || []).map((a: any) => [a.tempId, a]));
     const enrichedCandidates = candidateRecords.map((c) => {

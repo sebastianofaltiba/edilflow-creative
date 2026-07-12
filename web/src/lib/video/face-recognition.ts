@@ -26,14 +26,21 @@ let backendReady = false;
 
 async function ensureModelsLoaded() {
   if (!backendReady) {
+    console.log("⏳ [checkpoint] tf.setBackend(wasm)...");
     await tf.setBackend("wasm");
+    console.log("⏳ [checkpoint] tf.ready()...");
     await tf.ready();
     backendReady = true;
+    console.log("✓ [checkpoint] wasm backend ready");
   }
   if (modelsLoaded) return;
+  console.log(`⏳ [checkpoint] loading face-api models from ${MODELS_PATH}...`);
   await faceapi.nets.ssdMobilenetv1.loadFromDisk(MODELS_PATH);
+  console.log("✓ [checkpoint] ssdMobilenetv1 loaded");
   await faceapi.nets.faceLandmark68Net.loadFromDisk(MODELS_PATH);
+  console.log("✓ [checkpoint] faceLandmark68Net loaded");
   await faceapi.nets.faceRecognitionNet.loadFromDisk(MODELS_PATH);
+  console.log("✓ [checkpoint] faceRecognitionNet loaded");
   modelsLoaded = true;
   console.log("✓ face-api models loaded (WASM backend)");
 }
@@ -161,15 +168,19 @@ export async function detectActorCandidates(
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "face-rec-"));
   try {
+    console.log(`⏳ [checkpoint] fetching video from signed URL...`);
     const videoPath = path.join(tmpDir, "video.mp4");
     const resp = await fetch(videoUrl);
     if (!resp.ok) throw new Error(`Video fetch failed: ${resp.status}`);
     const arrayBuffer = await resp.arrayBuffer();
     fs.writeFileSync(videoPath, Buffer.from(arrayBuffer));
+    console.log(`✓ [checkpoint] video downloaded (${arrayBuffer.byteLength} bytes)`);
 
     const framesDir = path.join(tmpDir, "frames");
     fs.mkdirSync(framesDir);
+    console.log(`⏳ [checkpoint] spawning ffmpeg (${ffmpegPath})...`);
     await runFfmpeg(["-i", videoPath, "-vf", `fps=${FRAMES_PER_SECOND}`, "-q:v", "2", path.join(framesDir, "frame-%04d.jpg")]);
+    console.log(`✓ [checkpoint] ffmpeg done`);
     const frames = fs.readdirSync(framesDir).filter((f) => f.endsWith(".jpg")).sort();
     console.log(`🎞  Face recognition: ${frames.length} frame estratti${videoIdHint ? ` (video ${videoIdHint})` : ""}`);
 

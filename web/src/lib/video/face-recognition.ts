@@ -19,7 +19,11 @@ const MODELS_PATH = path.join(process.cwd(), "src", "face-models");
 export const FACE_MATCH_THRESHOLD = 0.45;
 export const MIN_CLUSTER_PRESENCE = 0.03;
 export const MIN_CLUSTER_FRAMES = 2;
-export const FRAMES_PER_SECOND = 3;
+// Vercel Hobby plan gives these functions 1 vCPU (no GPU) to run WASM face detection on —
+// 3fps means 3 full SSD-MobileNet + landmark + recognition passes per second of video, which
+// was pushing analysis past the route's time budget on real test videos. Lower sampling rate
+// trades some temporal precision in actor-presence tracking for actually finishing in time.
+export const FRAMES_PER_SECOND = 1;
 
 let modelsLoaded = false;
 let backendReady = false;

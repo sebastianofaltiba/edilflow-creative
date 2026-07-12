@@ -555,7 +555,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     for (const v of videos) {
       for (const l of v.meta_campaign_links || []) {
         if (l.client_id === id || !l.fb_active || l.status !== "linked") continue;
-        const oc = l.clients;
+        const oc = l.clients as any;
         if (!oc || oc.latitude == null || oc.longitude == null) continue;
         const dist = haversineKm(myLat, myLon, oc.latitude, oc.longitude);
         if (dist <= myRad + (oc.raggio_km ?? 30)) {
@@ -583,7 +583,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       if (myLat == null || myLon == null) continue;
       let conflict = false;
       for (const u of activeOtherUsages) {
-        const oc = u.clients;
+        const oc = u.clients as any;
         if (!oc || oc.latitude == null || oc.longitude == null) continue;
         const dist = haversineKm(myLat, myLon, oc.latitude, oc.longitude);
         const minDistForNoOverlap = myRad + (oc.raggio_km ?? 30);
@@ -597,7 +597,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const usedByMap = new Map<string, { id: string; name: string }>();
     for (const u of allOtherUsages) {
-      if (u.clients) usedByMap.set(u.client_id, { id: u.client_id, name: u.clients.name });
+      const uc = u.clients as any;
+      if (uc) usedByMap.set(u.client_id, { id: u.client_id, name: uc.name });
     }
 
     eligible.push({

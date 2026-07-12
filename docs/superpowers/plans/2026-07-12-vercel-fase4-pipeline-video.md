@@ -57,7 +57,11 @@ Nota: `tf.node.decodeImage`/`tf.node.encodeJpeg` sono API esclusive del binding 
 ```typescript
 import * as tf from "@tensorflow/tfjs";
 import "@tensorflow/tfjs-backend-wasm";
-import * as faceapi from "@vladmandic/face-api";
+// Import dalla build "node-wasm" del pacchetto: la entry di default (require("@vladmandic/face-api"))
+// risolve a dist/face-api.node.js, che richiede internamente @tensorflow/tfjs-node (bindings nativi
+// che stiamo proprio evitando). dist/face-api.node-wasm.js è la build ufficiale del pacchetto pensata
+// per @tensorflow/tfjs + backend WASM, verificata: richiede solo tfjs + tfjs-backend-wasm.
+import * as faceapi from "@vladmandic/face-api/dist/face-api.node-wasm.js";
 import jpeg from "jpeg-js";
 import { spawn } from "child_process";
 import path from "path";

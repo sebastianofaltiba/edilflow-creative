@@ -15,7 +15,7 @@ create table public.videos (
   meta_fb_video_id text unique,
   audio_fingerprint text unique,
   audio_fingerprint_tail text unique,
-  face_signature double precision[] not null default '{}',
+  face_signature double precision[],
   face_signatures jsonb,
   face_count integer not null default 0,
   created_at timestamptz not null default now(),

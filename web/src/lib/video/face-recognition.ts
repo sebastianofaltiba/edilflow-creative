@@ -19,21 +19,32 @@ const MODELS_PATH = path.join(process.cwd(), "src", "face-models");
 export const FACE_MATCH_THRESHOLD = 0.45;
 export const MIN_CLUSTER_PRESENCE = 0.03;
 export const MIN_CLUSTER_FRAMES = 2;
-export const FRAMES_PER_SECOND = 3;
+// Vercel Hobby plan gives these functions 1 vCPU (no GPU) to run WASM face detection on —
+// 3fps means 3 full SSD-MobileNet + landmark + recognition passes per second of video, which
+// was pushing analysis past the route's time budget on real test videos. Lower sampling rate
+// trades some temporal precision in actor-presence tracking for actually finishing in time.
+export const FRAMES_PER_SECOND = 1;
 
 let modelsLoaded = false;
 let backendReady = false;
 
 async function ensureModelsLoaded() {
   if (!backendReady) {
+    console.log("⏳ [checkpoint] tf.setBackend(wasm)...");
     await tf.setBackend("wasm");
+    console.log("⏳ [checkpoint] tf.ready()...");
     await tf.ready();
     backendReady = true;
+    console.log("✓ [checkpoint] wasm backend ready");
   }
   if (modelsLoaded) return;
+  console.log(`⏳ [checkpoint] loading face-api models from ${MODELS_PATH}...`);
   await faceapi.nets.ssdMobilenetv1.loadFromDisk(MODELS_PATH);
+  console.log("✓ [checkpoint] ssdMobilenetv1 loaded");
   await faceapi.nets.faceLandmark68Net.loadFromDisk(MODELS_PATH);
+  console.log("✓ [checkpoint] faceLandmark68Net loaded");
   await faceapi.nets.faceRecognitionNet.loadFromDisk(MODELS_PATH);
+  console.log("✓ [checkpoint] faceRecognitionNet loaded");
   modelsLoaded = true;
   console.log("✓ face-api models loaded (WASM backend)");
 }
@@ -161,15 +172,19 @@ export async function detectActorCandidates(
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "face-rec-"));
   try {
+    console.log(`⏳ [checkpoint] fetching video from signed URL...`);
     const videoPath = path.join(tmpDir, "video.mp4");
     const resp = await fetch(videoUrl);
     if (!resp.ok) throw new Error(`Video fetch failed: ${resp.status}`);
     const arrayBuffer = await resp.arrayBuffer();
     fs.writeFileSync(videoPath, Buffer.from(arrayBuffer));
+    console.log(`✓ [checkpoint] video downloaded (${arrayBuffer.byteLength} bytes)`);
 
     const framesDir = path.join(tmpDir, "frames");
     fs.mkdirSync(framesDir);
+    console.log(`⏳ [checkpoint] spawning ffmpeg (${ffmpegPath})...`);
     await runFfmpeg(["-i", videoPath, "-vf", `fps=${FRAMES_PER_SECOND}`, "-q:v", "2", path.join(framesDir, "frame-%04d.jpg")]);
+    console.log(`✓ [checkpoint] ffmpeg done`);
     const frames = fs.readdirSync(framesDir).filter((f) => f.endsWith(".jpg")).sort();
     console.log(`🎞  Face recognition: ${frames.length} frame estratti${videoIdHint ? ` (video ${videoIdHint})` : ""}`);
 
